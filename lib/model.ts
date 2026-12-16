@@ -1,0 +1,131 @@
+import {catalog,alternatives,type Exercise} from './catalog.ts'
+export const days=['Maandag','Dinsdag','Woensdag','Donderdag','Vrijdag','Zaterdag','Zondag']
+const zone='Europe/Amsterdam'
+export const today=(d=new Date())=>d.toLocaleDateString('sv-SE',{timeZone:zone})
+export const nowTime=(d=new Date())=>d.toLocaleTimeString('nl-NL',{timeZone:zone,hour:'2-digit',minute:'2-digit'})
+export const date=(day:string)=>new Date(day+'T12:00:00Z')
+export const add=(day:string,n:number)=>new Date(+date(day)+n*86400000).toISOString().slice(0,10)
+export const index=(d:string)=>(date(d).getUTCDay()+6)%7
+export const monday=(d:string)=>add(d,-index(d))
+export const fmt=(day:string,short=false)=>date(day).toLocaleDateString('nl-NL',{timeZone:'UTC',day:'numeric',month:short?'short':'long',...(!short&&{weekday:'long'})})
+export const uid=()=>crypto.randomUUID()
+export const clock=(sec:number)=>[Math.floor(sec/60),sec%60].map(n=>String(n).padStart(2,'0')).join(':')
+export const unique=<T,>(a:T[])=>Array.from(new Set(a))
+export const defaults={theme:'Systeem',unit:'kg',rest:90,step:2.5,hits:2,order:true,swap:false,rotate:false,beep:true,vibrate:true,wake:true,auto:false,calendar:false,from:'16:00',until:'22:00',before:5,after:5,there:5,back:5,weightReminder:false,weekReminder:false,trainingReminder:false,weighDay:0,coach:false,favorites:[] as string[],anchor:'',sync:true}
+export type Settings=typeof defaults
+export type Item=Exercise&{sets:number;lo:number;hi:number;kg:number;rest:number;step:number;fixed:boolean}
+export type Plan={name:string;items:Item[];minutes:number;groups:string[]}
+export type Week={days:(Plan|null)[];pause:boolean;manual?:boolean}
+export type Result={kg:number;reps:number;time:number;poor:boolean}
+export type LiveItem=Item&{done:Result[];skip:boolean}
+export type Session={id:string;name:string;day:string;planned:boolean;start:number;end:number;items:LiveItem[];current:number;until:number;pending:Result|null;expected:number}
+export type Goal={title:string;kind:string;target:number;year:number;id:string;manual:number}
+export type Data={settings:Record<string,Settings>;templates:Record<string,Plan>;weeks:Record<string,Week>;sessions:Record<string,Session>;measurements:Record<string,{day:string;kg:number}>;goals:Record<string,Goal>;exercises:Record<string,Exercise>;decisions:Record<string,{key:string;kg:number;hi:number}>}
+export const empty=():Data=>({settings:{},templates:{},weeks:{},sessions:{},measurements:{},goals:{},exercises:{},decisions:{}})
+export const prefs=(d:Data)=>({...defaults,...d.settings.me})
+export const list=(d:Data)=>[...catalog,...Object.values(d.exercises)]
+export const history=(d:Data)=>Object.values(d.sessions).filter(s=>s.end).sort((a,b)=>b.end-a.end)
+export const active=(d:Data)=>Object.values(d.sessions).find(s=>!s.end)
+export const kg=(n:number,s:Settings)=>+(n*(s.unit==='kg'?1:2.20462262)).toFixed(2)
+export const stored=(n:number,s:Settings)=>+(n/(s.unit==='kg'?1:2.20462262)).toFixed(4)
+export const mass=(n:number,s:Settings)=>kg(n,s).toLocaleString('nl-NL')+' '+s.unit
+export const blank=():Plan=>({name:'',items:[],minutes:0,groups:[]})
+export const muscles=(p:Plan)=>unique([...p.groups,...p.items.map(x=>x.group)])
+export const makeItem=(x:Exercise,s:Settings):Item=>({...x,sets:3,lo:x.type==='Samengesteld'?8:10,hi:x.type==='Samengesteld'?12:15,kg:0,rest:x.type==='Samengesteld'?s.rest:Math.max(15,s.rest-30),step:s.step,fixed:false})
+export const duration=(p:Plan)=>p.minutes||(!p.items.length?0:Math.ceil((180+p.items.reduce((n,x)=>n+x.sets*45+(x.sets-1)*x.rest,0)+(p.items.length-1)*75)/60))
+export const starters=[
+ ['Full body','goblet-squat','chest-press','seated-cable-row','seated-leg-curl','dead-bug'],
+ ['Borst & triceps','bankdrukken','incline-dumbbell-press','cable-fly','triceps-pushdown'],
+ ['Rug & biceps','lat-pulldown','chest-supported-row','reverse-pec-deck','dumbbell-curl'],
+ ['Benen & schouders','leg-press','seated-leg-curl','hip-thrust','shoulder-press','lateral-raise'],
+ ['Zonder materiaal','split-squat','push-up','glute-bridge','bird-dog','crunch']
+]
+export function starter(n:number,s:Settings):Plan{let [name,...ids]=starters[n];return {...blank(),name,items:ids.map(id=>makeItem(catalog.find(x=>x.id===id)!,s))}}
+export const base=(d:Data)=>days.map((_,i)=>d.templates[i]??null)
+export function generate(d:Data,week:string):Week{
+ const s=prefs(d),n=Math.max(0,Math.round((+date(week)-+date(s.anchor||week))/604800000))
+ const plans=structuredClone(base(d))
+ if(!n)return {days:plans,pause:false}
+ const prev=d.weeks[add(week,-7)]?.days
+ if(s.rotate){
+  const pos=plans.flatMap((p,i)=>p&&!p.items.some(x=>x.fixed)?[i]:[])
+  const alt=plans.map((p,i)=>pos.includes(i)?plans[pos[(pos.indexOf(i)+n)%pos.length]]:p)
+  const overlap=(a:Plan|null|undefined,b:Plan|null)=>a&&b&&muscles(a).some(g=>muscles(b).includes(g))
+  if(!alt.some((p,i)=>overlap(i?alt[i-1]:prev?.[6],p))&&!overlap(alt[6],plans[0]))plans.splice(0,7,...alt)
+ }
+ for(const p of plans){
+  if(!p)continue
+  if(s.swap&&n%2){
+   const choices=p.items.filter(x=>!x.fixed&&x.type!=='Samengesteld').map(x=>({x,options:alternatives(x,list(d)).filter(a=>!p.items.some(y=>y.id===a.id))})).filter(c=>c.options.length)
+   const choice=choices[Math.floor(n/2)%choices.length]
+   if(choice){
+    const alt=choice.options[Math.floor(n/2)%choice.options.length]
+    Object.assign(choice.x,alt,{kg:0,step:s.step})
+   }
+  }
+  if(s.order)for(const type of unique(p.items.map(x=>x.type))){
+   const slots=p.items.flatMap((x,i)=>!x.fixed&&x.type===type?[i]:[])
+   const original=p.items.slice()
+   slots.forEach((v,i)=>p.items[v]=original[slots[(i+n)%slots.length]])
+  }
+ }
+ return {days:plans,pause:false}
+}
+export function ready(d:Data,w:string,refresh=false){
+ for(const key of [w,add(w,7)])if(!d.weeks[key]||refresh&&!d.weeks[key].manual)d.weeks[key]=generate(d,key)
+}
+export function forDay(d:Data,day:string){const w=d.weeks[monday(day)];return w&&!w.pause?w.days[index(day)]:null}
+export function performances(id:string,log:Session[]){
+ return log.flatMap(s=>s.items.filter(i=>i.id===id&&i.done.length).map(x=>({s,x})))
+}
+export function recommend(item:Item,d:Data){
+ const log=performances(item.id,history(d)),s=prefs(d)
+ const last=log[0]?.x
+ const actual=last?.done.at(-1)?.kg
+ const key=log[0]?.s.id||''
+ const decision=d.decisions[item.id]
+ let current=item.kg||actual||0,hi=item.hi
+ if(decision&&decision.key===key)return {current:decision.kg,hi:decision.hi,next:0,key}
+ if(item.body)hi=last?.hi||hi
+ else if(actual&&last?.kg===actual&&decision?.kg===actual)current=actual
+ const recent=log.slice(0,s.hits)
+ const comparable=recent.length===s.hits&&recent.every(({x})=>x.sets===item.sets&&x.hi===hi&&x.lo===item.lo&&x.gear===item.gear&&x.done.length===x.sets&&x.done.every(r=>!r.poor&&r.kg===current))
+ const win=comparable&&recent.every(({x})=>x.done.every(r=>r.reps>=hi))
+ const low=comparable&&recent.every(({x})=>x.done.every(r=>r.reps<item.lo))
+ const next=item.body?(win&&hi<100?hi+1:0):current?(win?current+item.step:low?Math.max(0,current-item.step):0):0
+ return {current,hi,next,key}
+}
+export function begin(p:Plan,d:Data,day:string,planned:boolean):Session{
+ return {id:uid(),day,planned,start:Date.now(),end:0,current:0,until:0,pending:null,name:p.name,expected:duration(p),items:p.items.map(i=>{const a=recommend(i,d);return {...i,kg:a.current,hi:a.hi,done:[],skip:false}})}
+}
+export function register(s:Session){
+ const i=s.items[s.current]
+ if(!s.pending||i.done.length>=i.sets||s.end)return
+ i.done.push(s.pending);i.kg=s.pending.kg;s.pending=null
+}
+export function records(s:Session,log:Session[]){
+ return s.items.flatMap(i=>{
+  const earlier=performances(i.id,log.filter(t=>t.end<s.end)).flatMap(a=>a.x.done).filter(r=>r.reps&&!r.poor)
+  const ok=i.done.filter(r=>r.reps&&!r.poor)
+  const top=Math.max(...ok.map(r=>r.kg))
+  const out:string[]=[]
+  if(earlier.length&&top>Math.max(...earlier.map(r=>r.kg)))out.push(i.name+' · zwaarste set')
+  if(unique(ok.map(r=>r.kg)).some(k=>earlier.some(r=>r.kg===k)&&Math.max(...ok.filter(r=>r.kg===k).map(r=>r.reps))>Math.max(...earlier.filter(r=>r.kg===k).map(r=>r.reps))))out.push(i.name+' · meer herhalingen')
+  return out
+ })
+}
+export function weekly(d:Data,w:string){
+ const plans=d.weeks[w],log=history(d).filter(s=>monday(s.day)===w),planned=plans&&!plans.pause?plans.days.flatMap((p,i)=>p?[add(w,i)]:[]):[]
+ const completed=planned.filter(day=>log.some(s=>s.day===day&&s.planned&&s.items.every(i=>i.done.length===i.sets))).length
+ return {log,planned,completed}
+}
+export function streak(d:Data,w:string){
+ let count=0
+ for(const key of Object.keys(d.weeks).filter(k=>k<=w).sort().reverse()){
+  const {planned,completed}=weekly(d,key)
+  if(!planned.length)continue
+  if(completed===planned.length)count++
+  else if(key!==w)break
+ }
+ return count
+}
