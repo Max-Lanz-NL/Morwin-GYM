@@ -45,7 +45,7 @@ export function useGym(id:string){
     if((await cloud.auth.getSession()).data.session?.user.id!==id||!alive.current)return
     const {data,error}=await cloud.rpc('gym_snapshot').abortSignal(AbortSignal.timeout(12000))
     if(error||!data)throw error
-    const remote=data as Snapshot,here=ref.current
+    const remote=data as Snapshot,here:Cache=ref.current
     if(!alive.current)return
     if(here.base&&here.base.generation!==remote.generation){
      if(prefer!=='remote'){warn('reset');return}
