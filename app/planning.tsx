@@ -31,25 +31,28 @@ function Preview({p,close}:{p:Plan;close:()=>void}){
  return <Dialog title={p.name} close={close}><PlanInfo p={p}/>{p.items.map((x,n)=><div key={n}><b>{x.name}</b><small>{prescription(x)}</small></div>)}<button className="primary big" onClick={()=>start(p)}><Play/>Start training</button><small>Extra training · je vaste rooster blijft gelijk.</small></Dialog>
 }
 export function Training(){
- const {data,go,s,start,edit,notify}=useApp()
+ const {data,go,s,start,edit,notify,w}=useApp()
+ const [savedId,remember]=useState("")
  const [p,set]=useState<Plan>(),[preview,pick]=useState<Plan>()
  return <div className="stack"><h1>Training</h1>{active(data)&&<button className="primary big" onClick={()=>go('Live')}>Training hervatten</button>}
- <button className="secondary big" onClick={()=>set({...blank(),name:'Vrije training'})}><Plus/>Vrije training maken</button>
+ <button className="secondary big" onClick={()=>{remember('');set({...blank(),name:'Vrije training'})}}><Plus/>Vrije training maken</button>
  <button className="secondary" onClick={()=>go('Oefeningen')}><Dumbbell/>Oefeningenbibliotheek</button>
- {Object.keys(data.templates).length>0&&<><h2>Mijn trainingen</h2><div className="panel rows">{Object.entries(data.templates).map(([k,v])=><div key={k} className="row"><PlanRow p={v} click={()=>pick(v)}/><button className="icon" aria-label="Training bewerken" onClick={()=>k.length===1?go('Planning',add(monday(new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Amsterdam'})),+k)):set(v)}><SquarePen/></button>{k.length>1&&<button className="link" onClick={()=>{if(confirm('Opgeslagen training verwijderen?'))edit(d=>{delete d.templates[k]})}}>Wis</button>}</div>)}</div></>}
+ {Object.keys(data.templates).length>0&&<><h2>Mijn trainingen</h2><div className="panel rows">{Object.entries(data.templates).map(([k,v])=><div key={k} className="row"><PlanRow p={v} click={()=>pick(v)}/><button className="icon" aria-label="Training bewerken" onClick={()=>k.length===1?go('Planning',add(w,+k)):(remember(k),set(v))}><SquarePen/></button>{k.length>1&&<button className="link" onClick={()=>{if(confirm('Opgeslagen training verwijderen?'))edit(d=>{delete d.templates[k]})}}>Wis</button>}</div>)}</div></>}
+ {Object.entries(data.weeks).filter(([k,a])=>k>=w&&a.manual&&!a.pause&&a.days.some(Boolean)).map(([k,a])=><div key={k} className="stack"><h2>Losse dagen vanaf {fmt(k,true)}</h2><div className="panel rows">{a.days.map((p,n)=>p&&<PlanRow key={n} p={p} click={()=>pick(p)} extra={<strong>{fmt(add(k,n),true)}</strong>}/>)}</div></div>)}
  <h2>Kies een training</h2><div className="panel rows">{starters.map(([name],n)=><PlanRow key={name} p={starter(n,s)} click={()=>pick(starter(n,s))}/>)}</div>
  {preview&&<Preview p={preview} close={()=>pick(undefined)}/>}
- {p&&<Dialog title="Vrije training" close={()=>set(undefined)}><Editor plan={p} set={set}/><button className="primary" disabled={!p.name.trim()||!p.items.length} onClick={()=>start(p)}>Start training</button><button className="secondary" disabled={!p.name.trim()||!p.items.length} onClick={()=>{const key=Object.keys(data.templates).find(k=>data.templates[k]===p)||uid();edit(d=>{d.templates[key]=p});set(undefined);notify('Training bewaard')}}>Bewaar als training</button></Dialog>}
+ {p&&<Dialog title="Vrije training" close={()=>set(undefined)}><Editor plan={p} set={set}/><button className="primary" disabled={!p.name.trim()||!p.items.length} onClick={()=>start(p)}>Start training</button><button className="secondary" disabled={!p.name.trim()||!p.items.length} onClick={()=>{const key=savedId||uid();edit(d=>{d.templates[key]=p});set(undefined);notify('Training bewaard')}}>Bewaar als training</button></Dialog>}
  </div>
 }
-export async function calendarWeek(d:Data,week:string,commit=false,expected?:number){
+export async function calendarWeek(d:Data,week:string,commit=false,expected?:{revision:number;added:Workspace["events"]}){
  if(!cloud)throw Error('Geen verbinding met Morwin Calendar.')
  const user=(await cloud.auth.getUser()).data.user
  if(!user)throw Error('Log in met je Morwin-account.')
  const r=await cloud.from('workspaces').select('data,revision').eq('user_id',user.id).maybeSingle()
  if(r.error||!r.data)throw Error('Open eerst Morwin Calendar en sla je agenda op.')
- if(expected!==undefined&&expected!==r.data.revision)throw Error('Je agenda is gewijzigd. Zoek opnieuw een vrij moment.')
+ if(expected!==undefined&&expected.revision!==r.data.revision)throw Error('Je agenda is gewijzigd. Zoek opnieuw een vrij moment.')
  const plan=proposal(r.data.data as Workspace,d,week,prefs(d))
+ if(expected&&JSON.stringify(expected.added)!==JSON.stringify(plan.added))throw Error('Het beschikbare tijdstip is gewijzigd. Controleer de nieuwe tijden.')
  if(commit&&plan.added.length){
   const res=await cloud.from('workspaces').update({data:plan.next}).eq('user_id',user.id).eq('revision',r.data.revision).select('revision').maybeSingle()
   if(res.error||!res.data)throw Error('Agenda gewijzigd of niet bereikbaar. Zoek opnieuw.')
@@ -79,7 +82,7 @@ export function Planning({initial}:{initial:string}){
  async function find(commit=false){
   wait(true)
   try{
-   const r=await calendarWeek(data,week,commit,commit?proposal?.revision:undefined)
+   const r=await calendarWeek(data,week,commit,commit?proposal:undefined)
    if(commit){display(undefined);notify(r.added.length+' trainingen ingepland');go('Home')}
    else display(r)
   }catch(e){notify((e as Error).message);display(undefined)}finally{wait(false)}
@@ -90,7 +93,7 @@ export function Planning({initial}:{initial:string}){
  <div className="planner">
  <div className="panel roster">{days.map((name,n)=>{const a=selected.days[n];return <button key={name} aria-pressed={i===n} onClick={()=>select(add(week,n))}><b>{name.slice(0,2)} {+add(week,n).slice(-2)}</b><span>{selected.pause?'Pauze':a?.name||'Rustdag'}</span></button>})}</div>
  <div className="panel stack"><div className="row"><h2>{fmt(k)}</h2>{later&&!draft&&<button className="icon" aria-label="Dag bewerken" onClick={()=>{scope(week===w);set(structuredClone(p||blank()))}}><SquarePen/></button>}</div>
- {draft?<><label>Toepassen op<select value={mode?'all':'one'} onChange={e=>scope(e.target.value==='all')}><option value="all">Vast rooster vanaf deze week</option><option value="one">Alleen deze datum</option></select></label>
+ {draft?<><label>Toepassen op<select value={mode?'all':'one'} onChange={e=>scope(e.target.value==='all')}><option value="all">Vast rooster vanaf de huidige week</option><option value="one">Alleen deze datum</option></select></label>
  <Editor plan={draft} set={set}/><small>{duration(draft)} min training · {duration(draft)+overhead(s)} min met reis en omkleden</small>
  <button className="primary" disabled={!draft.name.trim()||!draft.items.length} onClick={()=>save(draft)}>Training opslaan</button>
  <div className="row"><button className="link" onClick={()=>set(undefined)}>Annuleren</button><button className="link" onClick={()=>save(null)}>Maak rustdag</button></div></>:p&&!selected.pause?<><h3>{p.name}</h3><PlanInfo p={p}/>{p.items.map((x,n)=><div key={n}><b>{x.name}</b><small>{prescription(x)}</small></div>)}<small>{s.there} min heen · {s.before} min omkleden · {duration(p)} min trainen · {s.after} min omkleden · {s.back} min terug</small>{bookings[k]&&<b>{bookings[k]}</b>}<Start p={p} planned={k===day} label={k===day?'Start training':'Start als extra'}/></>:<><h3>{selected.pause?'Pauzeweek':'Rustdag'}</h3>{later&&!selected.pause&&<><button className="primary" onClick={()=>{scope(week===w);set(blank())}}><Plus/>Training maken</button><label>Of kies een training<select value="" onChange={e=>{scope(week===w);set(e.target.value.startsWith('s:')?starter(+e.target.value.slice(2),s):data.templates[e.target.value])}}><option value="" disabled>Kies uit bibliotheek</option>{Object.entries(data.templates).map(([id,a])=><option key={id} value={id}>{a.name}</option>)}{starters.map(([name],j)=><option key={j} value={'s:'+j}>{name}</option>)}</select></label></>}</>}

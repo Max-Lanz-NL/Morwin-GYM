@@ -17,7 +17,7 @@ export type Item=Exercise&{sets:number;lo:number;hi:number;kg:number;rest:number
 export type Plan={name:string;items:Item[];minutes:number;groups:string[]}
 export type Week={days:(Plan|null)[];pause:boolean;manual?:boolean}
 export type Result={kg:number;reps:number;time:number;poor:boolean}
-export type LiveItem=Item&{done:Result[];skip:boolean}
+export type LiveItem=Item&{initialKg?:number;initialHi?:number;done:Result[];skip:boolean}
 export type Session={id:string;name:string;day:string;planned:boolean;start:number;end:number;items:LiveItem[];current:number;until:number;pending:Result|null;expected:number}
 export type Goal={title:string;kind:string;target:number;year:number;id:string;manual:number}
 export type Data={settings:Record<string,Settings>;templates:Record<string,Plan>;weeks:Record<string,Week>;sessions:Record<string,Session>;measurements:Record<string,{day:string;kg:number}>;goals:Record<string,Goal>;exercises:Record<string,Exercise>;decisions:Record<string,{key:string;kg:number;hi:number}>}
@@ -30,7 +30,7 @@ export const kg=(n:number,s:Settings)=>+(n*(s.unit==='kg'?1:2.20462262)).toFixed
 export const stored=(n:number,s:Settings)=>+(n/(s.unit==='kg'?1:2.20462262)).toFixed(4)
 export const mass=(n:number,s:Settings)=>kg(n,s).toLocaleString('nl-NL')+' '+s.unit
 export const blank=():Plan=>({name:'',items:[],minutes:0,groups:[]})
-export const muscles=(p:Plan)=>unique([...p.groups,...p.items.map(x=>x.group)])
+export const muscles=(p:Plan)=>unique([...p.groups,...p.items.map(x=>x.group)].map(v=>v.trim()).filter(Boolean))
 export const makeItem=(x:Exercise,s:Settings):Item=>({...x,sets:3,lo:x.type==='Samengesteld'?8:10,hi:x.type==='Samengesteld'?12:15,kg:0,rest:x.type==='Samengesteld'?s.rest:Math.max(15,s.rest-30),step:s.step,fixed:false})
 export const duration=(p:Plan)=>p.minutes||(!p.items.length?0:Math.ceil((180+p.items.reduce((n,x)=>n+x.sets*45+(x.sets-1)*x.rest,0)+(p.items.length-1)*75)/60))
 export const starters=[
@@ -72,7 +72,7 @@ export function generate(d:Data,week:string):Week{
  return {days:plans,pause:false}
 }
 export function ready(d:Data,w:string,refresh=false){
- for(const key of [w,add(w,7)])if(!d.weeks[key]||refresh&&!d.weeks[key].manual)d.weeks[key]=generate(d,key)
+ for(const key of unique([w,add(w,7),...Object.keys(d.weeks).filter(k=>refresh&&k>w)]).sort())if(!d.weeks[key]||refresh&&!d.weeks[key].manual)d.weeks[key]=generate(d,key)
 }
 export function forDay(d:Data,day:string){const w=d.weeks[monday(day)];return w&&!w.pause?w.days[index(day)]:null}
 export function performances(id:string,log:Session[]){
@@ -85,18 +85,19 @@ export function recommend(item:Item,d:Data){
  const key=log[0]?.s.id||''
  const decision=d.decisions[item.id]
  let current=item.kg||actual||0,hi=item.hi
- if(decision&&decision.key===key)return {current:decision.kg,hi:decision.hi,next:0,key}
- if(item.body)hi=last?.hi||hi
- else if(actual&&last?.kg===actual&&decision?.kg===actual)current=actual
+ const samePlan=last&&last.lo===item.lo&&last.sets===item.sets&&last.gear===item.gear&&(last.initialHi??last.hi)===item.hi&&(last.initialKg??item.kg)===item.kg
+ if((samePlan||item===last)&&decision&&decision.key===key)return {current:decision.kg,hi:decision.hi,next:0,key}
+ if(samePlan&&item.body)hi=last.hi
+ else if(samePlan&&actual&&last.kg===actual)current=actual
  const recent=log.slice(0,s.hits)
- const comparable=recent.length===s.hits&&recent.every(({x})=>x.sets===item.sets&&x.hi===hi&&x.lo===item.lo&&x.gear===item.gear&&x.done.length===x.sets&&x.done.every(r=>!r.poor&&r.kg===current))
+ const comparable=recent.length===s.hits&&new Set(recent.map(({s})=>s.id)).size===s.hits&&recent.every(({x})=>x.sets===item.sets&&x.hi===hi&&x.lo===item.lo&&x.gear===item.gear&&x.done.length===x.sets&&x.done.every(r=>!r.poor&&r.kg===current))
  const win=comparable&&recent.every(({x})=>x.done.every(r=>r.reps>=hi))
  const low=comparable&&recent.every(({x})=>x.done.every(r=>r.reps<item.lo))
  const next=item.body?(win&&hi<100?hi+1:0):current?(win?current+item.step:low?Math.max(0,current-item.step):0):0
  return {current,hi,next,key}
 }
 export function begin(p:Plan,d:Data,day:string,planned:boolean):Session{
- return {id:uid(),day,planned,start:Date.now(),end:0,current:0,until:0,pending:null,name:p.name,expected:duration(p),items:p.items.map(i=>{const a=recommend(i,d);return {...i,kg:a.current,hi:a.hi,done:[],skip:false}})}
+ return {id:uid(),day,planned,start:Date.now(),end:0,current:0,until:0,pending:null,name:p.name,expected:duration(p),items:p.items.map(i=>{const a=recommend(i,d);return {...i,initialKg:i.kg,initialHi:i.hi,kg:a.current,hi:a.hi,done:[],skip:false}})}
 }
 export function register(s:Session){
  const i=s.items[s.current]

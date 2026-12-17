@@ -1,5 +1,6 @@
-import {useState} from 'react'
+import {useEffect,useState} from 'react'
 import {ChevronRight,Download,RefreshCw,LogOut,Send} from 'lucide-react'
+import {currentDevice,subscribe,unsubscribe} from '../lib/push'
 import {cloud} from '../lib/cloud'
 import {base,days,kg,stored,list,makeItem,ready,type Settings,type Plan} from '../lib/model'
 import {overhead} from '../lib/calendar'
@@ -8,20 +9,32 @@ import {useApp,Num,Toggle,Dialog} from './ui'
 import {download} from './store'
 export function Account(){
  const {guest,remove,account,notify}=useApp()
- const [login,show]=useState(false),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[busy,wait]=useState(false)
+ const [issue,error]=useState(""),[login,show]=useState(false),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[busy,wait]=useState(false)
  async function sign(google:boolean){
   if(!cloud)return
-  wait(true)
+  wait(true);error('')
   try{
    const r=google?await cloud.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+'/',queryParams:{prompt:'select_account'}}}):await cloud.auth.signInWithPassword({email,password})
    if(r.error)throw r.error
-  }catch{notify('Aanmelden mislukt. Controleer je account en internetverbinding.')}finally{wait(false)}
+  }catch{error('Aanmelden mislukt. Controleer je account en internetverbinding.')}finally{wait(false)}
  }
- return <div className="stack"><h3>{guest?'Op dit apparaat':account}</h3>
+ return <div className="stack">{issue&&<p role="alert">{issue}</p>}<h3>{guest?'Op dit apparaat':account}</h3>
  {guest?<><p>Lokale trainingen blijven apart van je account. Log vóór je eerste training in om apparaten te koppelen.</p>
  {cloud?<><button className="primary" disabled={busy} onClick={()=>sign(true)}>Doorgaan met Google</button><button className="link" onClick={()=>show(!login)}>Met bestaand e-mailadres inloggen</button>
- {login&&<form className="stack" onSubmit={e=>{e.preventDefault();void sign(false)}}><label>E-mailadres<input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Wachtwoord<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label><button className="secondary" disabled={busy}>Inloggen</button></form>}</>:<small>Supabase is op deze installatie niet ingesteld.</small>}</>:<button className="secondary" onClick={()=>remove(true).catch(e=>notify(e.message))}><LogOut/>Uitloggen op dit apparaat</button>}
+ {login&&<form className="stack" onSubmit={e=>{e.preventDefault();void sign(false)}}><label>E-mailadres<input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Wachtwoord<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label><button className="secondary" disabled={busy}>Inloggen</button></form>}</>:<small>Supabase is op deze installatie niet ingesteld.</small>}</>:<button className="secondary" onClick={()=>remove(true).catch(e=>error(e.message))}><LogOut/>Uitloggen op dit apparaat</button>}
  </div>
+}
+function PushControl(){
+ const {guest}=useApp()
+ const [enabled,set]=useState(false),[busy,wait]=useState(false),[feedback,report]=useState('')
+ useEffect(()=>{currentDevice().then(sub=>set(!!sub)).catch(()=>{})},[])
+ if(guest)return <small>Log in voor pushmeldingen op dit apparaat.</small>
+ return <><button disabled={busy} className="secondary" onClick={async()=>{
+  wait(true);report('')
+  try{if(enabled)await unsubscribe();else await subscribe();set(!enabled);report(enabled?'Pushmeldingen zijn uit.':'Aangemeld op dit apparaat. Kies hierboven je herinneringen.')}
+  catch(e){report((e as Error).message)}
+  finally{wait(false)}
+ }}>{enabled?'Push op dit apparaat uitschakelen':'Push op dit apparaat inschakelen'}</button>{feedback&&<small role="status">{feedback}</small>}</>
 }
 export function SettingsPage(){
  const {data,s,edit,remove,guest,go,status,sync,notify}=useApp()
@@ -43,8 +56,8 @@ export function SettingsPage(){
  <details className="panel"><summary>Herinneringen</summary><div className="stack">
  {toggle('trainingReminder','Training van vandaag')}{toggle('weekReminder','Volgende week staat klaar')}{toggle('weightReminder','Wekelijks wegen')}
  <label>Weegdag<select value={s.weighDay} onChange={e=>patch({weighDay:+e.target.value})}>{days.map((k,i)=><option key={k} value={i}>{k}</option>)}</select></label>
- <small>Herinneringen verschijnen bij het openen van Gym. Browsermeldingen vereisen toestemming. Bij een gesloten app zijn ze niet gegarandeerd.</small>
- <button className="secondary" onClick={async()=>{if(!('Notification' in window)){notify('Browsermeldingen niet beschikbaar. Probeer de beginscherm-app.');return}const result=await Notification.requestPermission();notify(result==='granted'?'Meldingen toegestaan':'Geen toestemming voor meldingen')}}>Browsermeldingen toestaan</button></div></details>
+ <small>Herinneringen staan in de app. Je kunt ook pushmeldingen om 08.00 uur krijgen, op zaterdag voor de nieuwe week. Op iPhone open je Gym eerst vanaf je beginscherm. Bezorging hangt af van je apparaat en verbinding.</small>
+ <PushControl/></div></details>
  <details className="panel"><summary>AI-coach</summary><div className="stack">{toggle('coach','AI-coach gebruiken')}<button className="secondary" onClick={()=>go('AI-coach')}>Open coach</button></div></details>
  <details className="panel"><summary>Offline, synchronisatie en privacy</summary><div className="stack"><p>{status} · Je trainingen worden lokaal in deze browser opgeslagen. Gebruik een eigen apparaat.</p>
  {!guest&&<>{toggle('sync','Automatisch synchroniseren')}<button className="secondary" disabled={!s.sync} onClick={()=>void sync()}><RefreshCw/>Nu synchroniseren</button></>}

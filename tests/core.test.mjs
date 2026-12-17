@@ -74,3 +74,36 @@ test('independent edits merge, identical replay is clean, conflicts require choi
 test('lb displayed without changing stored kilograms',()=>{
  const s={...defaults,unit:'lb'};assert.ok(Math.abs(stored(kg(40,s),s)-40)<0.01)
 })
+
+import {allowed} from '../lib/push-policy.ts'
+test('push only targets supported HTTPS services',()=>{
+ assert.ok(allowed('https://web.push.apple.com/example'))
+ assert.ok(allowed('https://fcm.googleapis.com/fcm/send/example'))
+ for(const url of ['http://web.push.apple.com/test','https://unauthorized.example/test','https://fcm.googleapis.com.example/test','https://web.push.apple.com:444/test','bad'])assert.equal(allowed(url),false)
+})
+
+test('repeated exercise within one session cannot trigger a suggestion',()=>{
+ const d=seed(),p=d.templates[0];p.items[0].kg=40
+ const t=begin(p,d,w,true);t.end=1
+ t.items[0].done=Array(3).fill({kg:40,reps:12,poor:false,time:2})
+ t.items.push(structuredClone(t.items[0]));d.sessions[t.id]=t
+ assert.equal(recommend(p.items[0],d).next,0)
+})
+test('offer a rep increase for bodyweight and keep a manual override',()=>{
+ const d=seed(),p=starter(4,defaults)
+ for(let j=0;j<2;j++){
+  const t=begin(p,d,w,true);t.end=j+1
+  t.items[0].done=Array(3).fill({kg:0,reps:12,poor:false,time:2});d.sessions[t.id]=t
+ }
+ const i=p.items[0],advice=recommend(i,d)
+ assert.equal(advice.next,13)
+ d.decisions[i.id]={key:advice.key,kg:0,hi:14}
+ assert.equal(begin(p,d,w,true).items[0].hi,14)
+})
+test('manual edits to working weight supersede last workout',()=>{
+ const d=seed(),p=d.templates[0],x=p.items[0];x.kg=30
+ const t=begin(p,d,w,true);t.end=1;d.sessions[t.id]=t
+ t.pending={kg:32.5,reps:10,time:2,poor:false};register({...t,end:0})
+ assert.equal(recommend(x,d).current,32.5)
+ x.kg=25;assert.equal(recommend(x,d).current,25)
+})

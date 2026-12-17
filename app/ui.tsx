@@ -11,7 +11,7 @@ export function Dialog({title,close,children}:{title:string;close?:()=>void;chil
  return <dialog ref={ref} onCancel={e=>{e.preventDefault();close?.()}} onClick={e=>{if(e.target===ref.current)close?.()}} aria-label={title}><div className="dialogBody"><div className="row"><h2>{title}</h2>{close&&<button className="icon" aria-label="Sluiten" onClick={close}><X/></button>}</div>{children}</div></dialog>
 }
 export function Num({title,value,on,min=0,max=999,step=1}:{title:string;value:number;on:(v:number)=>void;min?:number;max?:number;step?:number}){
- return <label>{title}<input type="number" inputMode={step===1?'numeric':'decimal'} min={min} max={max} step={step} key={String(value)} defaultValue={value} onBlur={e=>{const el=e.currentTarget;const v=el.value?Math.min(max,Math.max(min,step===1?Math.round(+el.value):+el.value)):value;el.value=String(v);on(v)}} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur()}}}/></label>
+ return <label>{title}<input type="number" inputMode={step===1?'numeric':'decimal'} min={min} max={max} step={step} key={String(value)} defaultValue={value} onBlur={e=>{const el=e.currentTarget;const v=el.value?Math.min(max,Math.max(min,step===1?Math.round(+el.value):+el.value)):value;el.value=String(v);if(v!==value)on(v)}} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur()}}}/></label>
 }
 export function Toggle({title,value,on}:{title:string;value:boolean;on:(v:boolean)=>void}){
  return <label className="row toggle">{title}<input type="checkbox" role="switch" checked={value} onChange={e=>on(e.target.checked)}/></label>

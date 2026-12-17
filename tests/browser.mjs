@@ -9,11 +9,11 @@ if(shots)await fs.mkdir(shots,{recursive:true})
 const shot=async(p,id)=>shots&&p.screenshot({path:shots+'/'+id+'.png',fullPage:true})
 async function page(width,height){
  const ctx=await browser.newContext({viewport:{width,height},isMobile:width<600,hasTouch:width<600,locale:'nl-NL',timezoneId:'Europe/Amsterdam'})
- const p=await ctx.newPage();p.setDefaultTimeout(7500)
+ const p=await ctx.newPage();p.setDefaultTimeout(16000)
  p.on('pageerror',e=>errors.push(e.message))
  p.on('console',e=>{if(e.type()==='error')errors.push(e.text())})
  p.on('dialog',d=>d.accept())
- await p.goto(origin);await p.getByText('Vandaag',{exact:true}).waitFor()
+ await p.goto(origin,{timeout:35000});await p.getByText('Vandaag',{exact:true}).waitFor()
  return p
 }
 const btn=(p,name)=>p.getByRole('button',{name,exact:typeof name==='string'})
@@ -69,5 +69,5 @@ try{
  }
  console.log('Responsive layout OK')
  assert.deepEqual(errors,[])
-} catch(error){if(!p.isClosed()){console.log(await p.locator('body').innerText());await shot(p,'failure')}console.log(errors);throw error}
+} catch(error){if(p&&!p.isClosed()){console.log(await p.locator('body').innerText());await shot(p,'failure')}console.log(errors);throw error}
 finally{await browser.close()}

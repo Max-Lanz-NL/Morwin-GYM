@@ -1,6 +1,6 @@
 'use client'
 import {useEffect,useRef,useState} from 'react'
-import {ChartNoAxesCombined,House,Dumbbell,CalendarDays,Settings,BookOpen,Target,MessagesSquare,CloudCheck,CloudOff,ChevronRight,Menu,X,UserRound,Bell,Sun,Moon} from 'lucide-react'
+import {ChartNoAxesCombined,House,Dumbbell,CalendarDays,Settings,BookOpen,Target,MessagesSquare,CloudOff,ChevronRight,Menu,UserRound,Bell,Sun,Moon} from 'lucide-react'
 import {MorwinMark} from './mark'
 import {cloud} from '../lib/cloud'
 import {today,monday,active,begin,prefs,add,index,forDay,history,ready,recommend,type Plan} from '../lib/model'
@@ -67,6 +67,7 @@ function Gym({id,account}:{id:string;account:string}){
     const times:Record<string,string>={}
     for(const k of [w,add(w,7)]){
      if(stop)return
+     if((await cloud?.auth.getSession())?.data.session?.user.id!==id||stop)return
      const r=await calendarWeek(data,k,s.auto)
      for(const e of r.next.events)if(e.id.startsWith('morwin-gym-')&&(s.auto||!r.added.includes(e)))times[e.day]='Trainen om '+time(minutes(e.start)+s.there+s.before)+' · blok '+e.start+'–'+e.end
      if(s.auto&&!stop)for(const [date,line] of Object.entries(r.lines))if(line.startsWith('Geen'))times[date]=line
@@ -82,7 +83,7 @@ function Gym({id,account}:{id:string;account:string}){
  if(data&&s){
   const plan=forDay(data,day)
   if(s.trainingReminder&&plan&&!history(data).some(x=>x.planned&&x.day===day))reminders.push('Vandaag · '+plan.name)
-  if(s.weekReminder&&data.weeks[add(w,7)]&&index(day)>=5)reminders.push('Je volgende trainingsweek staat klaar.')
+  if(s.weekReminder&&data.weeks[add(w,7)]&&index(day)===5)reminders.push('Je volgende trainingsweek staat klaar.')
   if(s.weightReminder&&index(day)===s.weighDay&&!Object.values(data.measurements).some(r=>r.day===day))reminders.push('Tijd voor je wekelijkse weegmoment.')
  }
  useEffect(()=>{
@@ -91,7 +92,6 @@ function Gym({id,account}:{id:string;account:string}){
   if(localStorage.getItem(key)===day)return
   localStorage.setItem(key,day)
   notify(reminders.join(' · '))
-  if('Notification'in window&&Notification.permission==='granted'&&'serviceWorker'in navigator)void navigator.serviceWorker.ready.then(r=>r.showNotification('Morwin Gym',{body:reminders.join(' · '),tag:'gym'})).catch(()=>{})
  },[day,reminders.join(),page])
  if(!data||!s)return store.storageError?<p>Lokale opslag niet beschikbaar. Geef je browser toegang tot opslag en herlaad de pagina.</p>:<Loading/>
  function theme(){edit(d=>{d.settings.me={...prefs(d),theme:document.documentElement.classList.contains('dark')?'Licht':'Donker'}})}

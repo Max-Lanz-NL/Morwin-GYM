@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
+import {unsubscribe} from '../lib/push'
 import {cloud} from '../lib/cloud'
 import {empty,prefs,type Data} from '../lib/model'
 import {reconcile,equal,type Snapshot,type Cache} from '../lib/merge'
@@ -87,10 +88,12 @@ export function useGym(id:string){
  },[id])
  async function remove(signOut:boolean){
   if(busy.current)throw Error('Synchronisatie loopt. Probeer het zo opnieuw.')
-  if(signOut&&(!cache?.base||!equal(cache.data,cache.base.data)))throw Error('Synchroniseer eerst je laatste wijzigingen.')
+  if(signOut&&(!cache?.base||!equal(cache.data,cache.base.data))&&!confirm('Er zijn lokale wijzigingen. Wil je uitloggen en ze bewaren voor de volgende keer dat dit account hier inlogt?'))return
+  const keep=signOut&&(!cache?.base||!equal(cache.data,cache.base.data))
   await lastWrite.current
   if(!guest&&cloud){
    if(!navigator.onLine)throw Error('Maak eerst verbinding.')
+   await unsubscribe()
    if(signOut){
     const res=await cloud.auth.signOut({scope:'local'});if(res.error)throw res.error
    }else{
@@ -98,7 +101,7 @@ export function useGym(id:string){
     if(r.error)throw r.error
    }
   }
-  alive.current=false;await local(id,null);location.replace('/')
+  alive.current=false;if(!keep)await local(id,null);location.replace('/')
  }
  return {data:cache?.data,edit,sync,conflict,storageError,remove,guest,status}
 }

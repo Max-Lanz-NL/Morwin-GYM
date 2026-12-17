@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
-import {Check,ChevronDown,ChevronLeft,Clock3,List,Minus,Plus,Pencil,Info,X} from 'lucide-react'
+import {Check,ChevronDown,Clock3,List,Minus,Plus,Pencil,Info} from 'lucide-react'
 import {clock,kg,mass,stored,register,type Session,type LiveItem} from '../lib/model'
 import {useApp,Dialog,Toggle} from './ui'
 import {Library} from './library'
@@ -21,7 +21,7 @@ export function Live({session:t,leave,summary}:{session:Session;leave:()=>void;s
  const i=t.items[t.current],pending=t.pending,remaining=Math.max(0,Math.ceil((t.until-now)/1000))
  function change(fn:(a:Session,x:LiveItem)=>void){edit(d=>{const a=d.sessions[t.id];if(a&&!a.end)fn(a,a.items[a.current])})}
  function select(pos:number){change(a=>{a.current=pos;a.until=0});show('')}
- function correct(){weight(String(kg(pending?.kg??i.kg,s)));show('weight')}
+ function correct(){weight(String(kg(pending?.kg??i.kg,s)||""));show('weight')}
  function update(v:number){change(a=>{if(a.pending)a.pending.reps=Math.max(0,Math.min(999,v))})}
  useEffect(()=>{
   let lock:WakeLockSentinel|undefined,stop=false
@@ -32,7 +32,7 @@ export function Live({session:t,leave,summary}:{session:Session;leave:()=>void;s
   return ()=>{stop=true;void lock?.release();clearInterval(id);document.removeEventListener('visibilitychange',visible)}
  },[s.wake])
  useEffect(()=>{
-  if(!t.until)return
+  if(!t.until){last.current=0;return}
   if(remaining>0)last.current=t.until
   else if(last.current===t.until){last.current=0;if(s.beep)void audio(true);if(s.vibrate)navigator.vibrate?.(160)}
  },[remaining,t.until,s.beep,s.vibrate])
@@ -59,7 +59,7 @@ export function Live({session:t,leave,summary}:{session:Session;leave:()=>void;s
  {!pending&&<button className="secondary" onClick={()=>change(a=>{a.until+=30000})}>+ 30 sec</button>}</>:setDone?<><span className="eyebrow">{done} van {total} sets</span><h1>{next<0?'Training klaar':i.name}</h1><p>{next<0?'Bekijk je samenvatting.':'Kies de volgende oefening.'}</p></>:<>
  <span className="eyebrow">{t.until?'Rust voorbij · ':''}Set {i.done.length+1} van {i.sets}</span>
  <button className="plain liveTitle" onClick={()=>show('info')}><h1>{i.name} <Info size={20}/></h1></button>
- {i.body?<h2>Lichaamsgewicht</h2>:<button className="load" onClick={correct} aria-label="Gewicht aanpassen"><b>{kg(i.kg,s).toLocaleString('nl-NL')}</b> {s.unit} <Pencil size={20}/></button>}
+ {i.body?<h2>Lichaamsgewicht</h2>:<button className="load" onClick={correct} aria-label="Gewicht aanpassen">{i.kg?<><b>{kg(i.kg,s).toLocaleString('nl-NL')}</b> {s.unit}</>:<span className="chooseKg">Kies gewicht</span>} <Pencil size={20}/></button>}
  <p className="target">{i.lo===i.hi?i.hi:i.lo+'–'+i.hi} herhalingen</p>
  </>}
  </div>
@@ -67,19 +67,19 @@ export function Live({session:t,leave,summary}:{session:Session;leave:()=>void;s
  {resting?<button className="primary big" onClick={()=>change(a=>{a.until=0})}>Rust overslaan</button>:setDone?<button className="primary big" onClick={()=>next<0?finish():select(next)}>{next<0?'Training afronden':'Verder met '+t.items[next].name}</button>:<button className="primary big" disabled={!!pending} onClick={ready}><Check size={30}/>Klaar</button>}
  <button className="link" disabled={!!pending} onClick={()=>show('list')}>Wissel oefening</button>{!guest&&status!=='Gesynchroniseerd'&&<small>{status}</small>}
  </div>
- {pending&&<Dialog title="Hoeveel herhalingen?"><div className="row"><span className="badge"><Clock3 size={15}/>{clock(remaining)}</span>{!i.body&&<button className="secondary" onClick={correct}>{mass(pending.kg,s)}<Pencil size={16}/></button>}</div>
+ {pending&&<Dialog title="Hoeveel herhalingen?"><div className="row"><span className="badge"><Clock3 size={15}/>{clock(remaining)}</span>{!i.body&&<button className="secondary" onClick={correct}>{pending.kg?mass(pending.kg,s):"Kies gewicht"}<Pencil size={16}/></button>}</div>
  <div className="counter row"><button className="icon" aria-label="Eén minder" onClick={()=>update(pending.reps-1)}><Minus/></button><b>{pending.reps}</b><button className="icon" aria-label="Eén meer" onClick={()=>update(pending.reps+1)}><Plus/></button></div>
  <input aria-label="Herhalingen" type="range" min={0} step={1} max={Math.max(limit,pending.reps)} value={pending.reps} onChange={e=>update(+e.target.value)}/>
  <div className="row"><small>0</small><button className="link" onClick={()=>range(v=>Math.min(999,Math.max(v,pending.reps)+10))}>{Math.max(limit,pending.reps)} · bereik uitbreiden</button></div>
  <Toggle title="Techniek of herstel was minder" value={pending.poor} on={v=>change(a=>{if(a.pending)a.pending.poor=v})}/>
- <button className="primary big" onClick={()=>{guard.current=Date.now()+550;change(register)}}><Check/>Set opslaan</button>
+ <button className="primary big" onClick={()=>{if(!pending.kg&&!i.body){correct();return}guard.current=Date.now()+550;change(register)}}><Check/>Set opslaan</button>
  <button className="link" onClick={()=>change(a=>{a.pending=null;a.until=0})}>Terug naar set</button></Dialog>}
- {modal==='weight'&&<Dialog title={'Gewicht in '+s.unit} close={()=>show('')}><input aria-label="Werkelijk gewicht" inputMode="decimal" autoFocus value={input} onFocus={e=>e.target.select()} onChange={e=>weight(e.target.value)}/><button className="primary" disabled={!input.trim()||!(+input.replace(',','.')>=0&&+input.replace(',','.')<=1500)} onClick={()=>{const val=stored(+input.replace(',','.'),s);change((a,x)=>{if(a.pending)a.pending.kg=val;else x.kg=val});show('')}}>Gewicht opslaan</button></Dialog>}
+ {modal==='weight'&&<Dialog title={'Gewicht in '+s.unit} close={()=>show('')}><input aria-label="Werkelijk gewicht" inputMode="decimal" autoFocus value={input} onFocus={e=>e.target.select()} onChange={e=>weight(e.target.value)}/><button className="primary" disabled={!input.trim()||!(+input.replace(',','.')>0&&+input.replace(',','.')<=1500)} onClick={()=>{const val=stored(+input.replace(',','.'),s);change((a,x)=>{if(a.pending)a.pending.kg=val;else x.kg=val});show('')}}>Gewicht opslaan</button></Dialog>}
  {modal==='info'&&<Dialog title={i.name} close={()=>show('')}><p>{i.gear} · {i.group}</p><p>{i.tip}</p></Dialog>}
  {modal==='list'&&<Dialog title="Oefeningen" close={()=>show('')}>{t.items.map((x,n)=><button className={'row secondary '+(t.current===n?'accent':'')} key={n} onClick={()=>{if(x.skip)change(a=>{a.items[n].skip=false});select(n)}}>{x.name}<small>{x.skip?'Overgeslagen':x.done.length+' / '+x.sets}</small></button>)}
  <button className="secondary" onClick={()=>show('add')}><Plus/>Oefening toevoegen</button>
  {!setDone&&<button className="link" onClick={()=>{change((a,x)=>{x.skip=true;a.until=0});show('')}}>Huidige oefening overslaan</button>}
  <button className="primary" onClick={finish}>{done?'Training afronden':'Training annuleren'}</button></Dialog>}
- {modal==='add'&&<Dialog title="Extra oefening" close={()=>show('list')}><Library pick={x=>{change(a=>{a.items.push({...x,done:[],skip:false});a.current=a.items.length-1;a.until=0});show('')}}/></Dialog>}
+ {modal==='add'&&<Dialog title="Extra oefening" close={()=>show('list')}><Library pick={x=>{change(a=>{const pos=a.items.findIndex(i=>i.id===x.id);if(pos===-1)a.items.push({...x,done:[],skip:false});a.current=pos===-1?a.items.length-1:pos;a.items[a.current].skip=false;a.until=0});show('')}}/></Dialog>}
  </section>
 }

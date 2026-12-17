@@ -66,6 +66,13 @@ export function Progress({initial}:{initial:string}){
  const [tab,set]=useState(initial||'Week'),[id,pick]=useState(''),[week,select]=useState(w)
  const ids=unique(log.flatMap(t=>t.items.filter(i=>i.done.length).map(x=>x.id))),series=performances(id||ids[0],log),body=series[0]?.x.body
  const {planned,completed,log:weekLog}=weekly(data,week)
+ const previous=weekly(data,add(week,-7)).log
+ const gains=unique(weekLog.flatMap(t=>t.items.map(i=>i.id))).flatMap(id=>{
+  const best=(l:Session[])=>Math.max(0,...performances(id,l).flatMap(({x})=>x.done.filter(r=>r.reps&&!r.poor).map(r=>r.kg)))
+  const now=best(weekLog),before=best(previous)
+  if(!before||!now)return []
+  return [performances(id,weekLog)[0].x.name+' · '+mass(before,s)+' → '+mass(now,s)]
+ })
  const volume=weekLog.flatMap(t=>t.items),pr=weekLog.flatMap(t=>records(t,log))
  const sets=series.flatMap(a=>a.x.done.filter(r=>r.reps&&!r.poor))
  return <div className="stack"><h1>Progressie</h1><div className="tabs">{['Week','Kracht','Gewicht','Historie'].map(k=><button aria-pressed={tab===k} key={k} onClick={()=>set(k)}>{k}</button>)}</div>
@@ -76,6 +83,8 @@ export function Progress({initial}:{initial:string}){
  {series.map(({s:t,x},n)=><div key={n}><small>{fmt(t.day)} {t.day.slice(0,4)}</small><Detail t={{...t,items:[x]}}/></div>)}</>:<p>Registreer eerst een training om kracht en records te vergelijken.</p>:<>
  <WeekNav week={week} on={select}/><div className="panel stack"><h2>{completed} van {planned.length} geplande trainingen afgerond</h2><p>{weekLog.length} trainingen in totaal · {streak(data,week)} volledige weken op rij</p>{!!planned.length&&<progress value={completed} max={planned.length}/>}
  {pr.length?pr.map((x,n)=><b className="inline" key={n}><Trophy/>{x}</b>):<small>Geen nieuwe records deze week.</small>}
+ {gains.length>0&&<><h3>Zwaarste set vergeleken met vorige week</h3>{gains.map((text,i)=><small key={i}>{text}</small>)}</>}
+ {planned.length>completed&&week<=w&&<small>Past je rooster niet meer? Verplaats een dag of markeer de week als herstelweek.</small>}
  <button className="secondary" onClick={()=>go('Planning',add(week,7))}>Bekijk volgende week <ArrowUpRight/></button></div>
  <h2>Spiergroepen</h2><div className="panel rows">{unique(volume.flatMap(x=>[x.group,...x.secondary])).map(g=><div key={g} className="row"><b>{g}</b><small>{volume.filter(i=>i.group===g).reduce((a,x)=>a+x.done.length,0)} direct · {volume.filter(i=>i.secondary.includes(g)).reduce((a,x)=>a+x.done.length,0)} indirect</small></div>)}<p>Sets per spiergroep geven een indicatie. Indirecte belasting kan per oefening verschillen.</p></div>
  <Goals/></>}

@@ -30,3 +30,9 @@ self.addEventListener('fetch',event=>{
  }
 })
 self.addEventListener('notificationclick',event=>{event.notification.close();event.waitUntil(self.clients.openWindow('/'))})
+
+self.addEventListener('push',event=>{
+ let body='Open Morwin Gym voor je herinneringen.'
+ try{body=event.data.json().text||body}catch{}
+ event.waitUntil(self.registration.showNotification('Morwin Gym',{body,icon:'/gym-192.png',tag:'gym-daily'}))
+})
