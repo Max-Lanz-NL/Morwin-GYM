@@ -1,5 +1,15 @@
-export type Exercise={id:string;name:string;group:string;secondary:string[];gear:string;type:string;tip:string;family:string;body:boolean}
-const source=`
+export type Exercise = {
+  id: string
+  name: string
+  group: string
+  secondary: string[]
+  gear: string
+  type: string
+  tip: string
+  family: string
+  body: boolean
+}
+const source = `
 Borst|Triceps,Schouders|press|Bankdrukken|Halterstang|Breng de stang rustig richting borst en duw recht omhoog.
 Borst|Triceps,Schouders|press|Dumbbell bench press|Dumbbells|Duw beide gewichten gelijkmatig omhoog met je voeten op de grond.
 Borst|Triceps,Schouders|press|Chest press|Machine|Zet de handgrepen op borsthoogte en duw vanuit een stabiele rug.
@@ -55,9 +65,27 @@ Core||stability|Dead bug|Lichaamsgewicht|Strek om en om een arm en het tegenover
 Core||stability|Bird dog|Lichaamsgewicht|Strek vanuit handen en knieën de tegenoverliggende arm en het been.
 Core||cableabs|Cable crunch|Kabel|Breng je ribben naar je bekken en rol langzaam terug.
 Core||cableabs|Ab crunch|Machine|Buig je romp rustig voorover zonder je armen te laten trekken.`
-export const catalog:Exercise[]=source.trim().split('\n').map(line=>{
- const [group,sec,family,name,gear,tip]=line.split('|')
- return {id:name.toLowerCase().replaceAll(' ','-'),name,group,secondary:sec?sec.split(','):[],family,gear,tip,body:gear==='Lichaamsgewicht',type:'press incline push row pull chin squat legpress lunge hinge glute ohp'.split(' ').includes(family)?'Samengesteld':'Isolatie'}
-})
-export const groups=[...new Set(catalog.map(x=>x.group))]
-export const alternatives=(x:Exercise,list:Exercise[])=>list.filter(y=>x.id!==y.id&&x.family===y.family&&x.group===y.group&&x.body===y.body)
+export const catalog: Exercise[] = source
+  .trim()
+  .split('\n')
+  .map((line) => {
+    const [group, sec, family, name, gear, tip] = line.split('|')
+    return {
+      id: name.toLowerCase().replaceAll(' ', '-'),
+      name,
+      group,
+      secondary: sec ? sec.split(',') : [],
+      family,
+      gear,
+      tip,
+      body: gear === 'Lichaamsgewicht',
+      type: 'press incline push row pull chin squat legpress lunge hinge glute ohp'
+        .split(' ')
+        .includes(family)
+        ? 'Samengesteld'
+        : 'Isolatie',
+    }
+  })
+export const groups = [...new Set(catalog.map((x) => x.group))]
+export const alternatives = (x: Exercise, list: Exercise[]) =>
+  list.filter((y) => x.id !== y.id && x.family === y.family && x.group === y.group && x.body === y.body)

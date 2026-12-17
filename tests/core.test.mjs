@@ -1,109 +1,204 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {catalog,alternatives} from '../lib/catalog.ts'
-import {begin,generate,ready,empty,defaults,starter,register,records,streak,duration,recommend,monday,add,today,nowTime,stored,kg} from '../lib/model.ts'
-import {proposal,minutes,overhead,slot} from '../lib/calendar.ts'
-import {reconcile} from '../lib/merge.ts'
-const w='2027-01-04',next=add(w,7)
-function seed(){
- const d=empty()
- d.settings.me={...defaults,anchor:w}
- d.templates[0]=starter(1,defaults)
- return d
+import { catalog, alternatives } from '../lib/catalog.ts'
+import {
+  begin,
+  generate,
+  ready,
+  empty,
+  defaults,
+  starter,
+  register,
+  records,
+  streak,
+  duration,
+  recommend,
+  monday,
+  add,
+  today,
+  nowTime,
+  stored,
+  kg,
+} from '../lib/model.ts'
+import { proposal, minutes, overhead, slot } from '../lib/calendar.ts'
+import { reconcile } from '../lib/merge.ts'
+const w = '2027-01-04',
+  next = add(w, 7)
+function seed() {
+  const d = empty()
+  d.settings.me = { ...defaults, anchor: w }
+  d.templates[0] = starter(1, defaults)
+  return d
 }
-test('local catalogue has unique IDs and complete presets',()=>{
- assert.equal(catalog.length,new Set(catalog.map(x=>x.id)).size);assert.ok(catalog.length>50)
- for(let n=0;n<5;n++)assert.ok(duration(starter(n,defaults))>0)
- for(const x of catalog)for(const y of alternatives(x,catalog))assert.equal(x.group,y.group)
+test('local catalogue has unique IDs and complete presets', () => {
+  assert.equal(catalog.length, new Set(catalog.map((x) => x.id)).size)
+  assert.ok(catalog.length > 50)
+  for (let n = 0; n < 5; n++) assert.ok(duration(starter(n, defaults)) > 0)
+  for (const x of catalog) for (const y of alternatives(x, catalog)) assert.equal(x.group, y.group)
 })
-test('new profile has no enforced workout; generated weeks and manual edits persist',()=>{
- const d=empty();ready(d,w);assert.ok(d.weeks[w].days.every(x=>x===null))
- const a=seed();ready(a,w);a.weeks[next].manual=true;a.weeks[next].days[0].name='Eigen'
- a.templates[0].name='Nieuw';ready(a,w,true)
- assert.equal(a.weeks[w].days[0].name,'Nieuw');assert.equal(a.weeks[next].days[0].name,'Eigen')
+test('new profile has no enforced workout; generated weeks and manual edits persist', () => {
+  const d = empty()
+  ready(d, w)
+  assert.ok(d.weeks[w].days.every((x) => x === null))
+  const a = seed()
+  ready(a, w)
+  a.weeks[next].manual = true
+  a.weeks[next].days[0].name = 'Eigen'
+  a.templates[0].name = 'Nieuw'
+  ready(a, w, true)
+  assert.equal(a.weeks[w].days[0].name, 'Nieuw')
+  assert.equal(a.weeks[next].days[0].name, 'Eigen')
 })
-test('variation respects pinned lifts, exercise class and stable dates',()=>{
- const d=seed();d.settings.me.swap=true;d.templates[0].items[0].fixed=true
- const p=generate(d,next).days[0],q=d.templates[0]
- assert.deepEqual(p.items[0],q.items[0]);assert.notDeepEqual(p,q);assert.deepEqual(p,generate(d,next).days[0])
- assert.deepEqual(p.items.map(x=>x.group).sort(),q.items.map(x=>x.group).sort())
+test('variation respects pinned lifts, exercise class and stable dates', () => {
+  const d = seed()
+  d.settings.me.swap = true
+  d.templates[0].items[0].fixed = true
+  const p = generate(d, next).days[0],
+    q = d.templates[0]
+  assert.deepEqual(p.items[0], q.items[0])
+  assert.notDeepEqual(p, q)
+  assert.deepEqual(p, generate(d, next).days[0])
+  assert.deepEqual(p.items.map((x) => x.group).sort(), q.items.map((x) => x.group).sort())
 })
-test('two full comparable workouts at 40 kg unlock 42.5, poor form cancels',()=>{
- const d=seed(),p=d.templates[0];p.items=p.items.slice(0,1);const x=p.items[0];x.kg=40
- for(let n=0;n<2;n++){
-  const t=begin(p,d,w,true)
-  for(let j=0;j<3;j++){t.pending={reps:12,kg:40,poor:false,time:Date.now()};register(t);register(t)}
-  assert.equal(t.items[0].done.length,3);t.end=n+1;d.sessions[n]=t
-  assert.equal(recommend(x,d).next,n?42.5:0)
- }
- d.sessions[1].items[0].done[0].poor=true;assert.equal(recommend(x,d).next,0)
+test('two full comparable workouts at 40 kg unlock 42.5, poor form cancels', () => {
+  const d = seed(),
+    p = d.templates[0]
+  p.items = p.items.slice(0, 1)
+  const x = p.items[0]
+  x.kg = 40
+  for (let n = 0; n < 2; n++) {
+    const t = begin(p, d, w, true)
+    for (let j = 0; j < 3; j++) {
+      t.pending = { reps: 12, kg: 40, poor: false, time: Date.now() }
+      register(t)
+      register(t)
+    }
+    assert.equal(t.items[0].done.length, 3)
+    t.end = n + 1
+    d.sessions[n] = t
+    assert.equal(recommend(x, d).next, n ? 42.5 : 0)
+  }
+  d.sessions[1].items[0].done[0].poor = true
+  assert.equal(recommend(x, d).next, 0)
 })
-test('history and strength records survive template changes',()=>{
- const d=seed(),a=begin(d.templates[0],d,w,true);a.end=1;a.items[0].done.push({kg:30,reps:9,poor:false,time:1})
- const b=structuredClone(a);b.end=2;b.items[0].done[0].reps=11;b.items[0].done.push({kg:35,reps:7,poor:false,time:2})
- d.templates[0].items[0].name='renamed'
- assert.equal(records(b,[a]).length,2);assert.equal(a.items[0].name,'Bankdrukken')
+test('history and strength records survive template changes', () => {
+  const d = seed(),
+    a = begin(d.templates[0], d, w, true)
+  a.end = 1
+  a.items[0].done.push({ kg: 30, reps: 9, poor: false, time: 1 })
+  const b = structuredClone(a)
+  b.end = 2
+  b.items[0].done[0].reps = 11
+  b.items[0].done.push({ kg: 35, reps: 7, poor: false, time: 2 })
+  d.templates[0].items[0].name = 'renamed'
+  assert.equal(records(b, [a]).length, 2)
+  assert.equal(a.items[0].name, 'Bankdrukken')
 })
-test('planned rest and recovery preserve streak',()=>{
- const d=seed();ready(d,w);d.weeks[next].pause=true
- const t=begin(d.templates[0],d,w,true);t.end=2;t.items.forEach(x=>x.done=Array(x.sets).fill({reps:10,kg:4}))
- d.sessions[t.id]=t;assert.equal(streak(d,next),1)
+test('planned rest and recovery preserve streak', () => {
+  const d = seed()
+  ready(d, w)
+  d.weeks[next].pause = true
+  const t = begin(d.templates[0], d, w, true)
+  t.end = 2
+  t.items.forEach((x) => (x.done = Array(x.sets).fill({ reps: 10, kg: 4 })))
+  d.sessions[t.id] = t
+  assert.equal(streak(d, next), 1)
 })
-test('Calendar avoids existing events, adds 20 minutes, never duplicates or mutates input',()=>{
- const d=seed();d.templates[0].minutes=60;ready(d,w)
- const ws={events:[{day:w,id:'school',start:'15:45',end:'16:55'}],calendars:[],preferences:{dark:true},tasks:[{id:'one'}]},n=new Date('2027-01-03T13:00:00Z')
- const r=proposal(ws,d,w,defaults,n)
- assert.equal(r.added[0].start,'16:55');assert.equal(r.added[0].end,'18:15');assert.equal(ws.events.length,1);assert.deepEqual(r.next.tasks,ws.tasks)
- assert.equal(proposal(r.next,d,w,defaults,n).added.length,0)
- assert.equal(slot(ws.events,w,60,{...defaults,until:'18:14'}),undefined)
+test('Calendar avoids existing events, adds 20 minutes, never duplicates or mutates input', () => {
+  const d = seed()
+  d.templates[0].minutes = 60
+  ready(d, w)
+  const ws = {
+      events: [{ day: w, id: 'school', start: '15:45', end: '16:55' }],
+      calendars: [],
+      preferences: { dark: true },
+      tasks: [{ id: 'one' }],
+    },
+    n = new Date('2027-01-03T13:00:00Z')
+  const r = proposal(ws, d, w, defaults, n)
+  assert.equal(r.added[0].start, '16:55')
+  assert.equal(r.added[0].end, '18:15')
+  assert.equal(ws.events.length, 1)
+  assert.deepEqual(r.next.tasks, ws.tasks)
+  assert.equal(proposal(r.next, d, w, defaults, n).added.length, 0)
+  assert.equal(slot(ws.events, w, 60, { ...defaults, until: '18:14' }), undefined)
 })
-test('Europe/Amsterdam summer and winter offsets, Sunday boundary',()=>{
- assert.equal(nowTime(new Date('2027-03-28T01:00Z')),'03:00')
- assert.equal(nowTime(new Date('2027-01-01T10:00Z')),'11:00')
- assert.equal(monday('2027-01-10'),w);assert.equal(today(new Date('2027-06-30T22:30Z')),'2027-07-01')
+test('Europe/Amsterdam summer and winter offsets, Sunday boundary', () => {
+  assert.equal(nowTime(new Date('2027-03-28T01:00Z')), '03:00')
+  assert.equal(nowTime(new Date('2027-01-01T10:00Z')), '11:00')
+  assert.equal(monday('2027-01-10'), w)
+  assert.equal(today(new Date('2027-06-30T22:30Z')), '2027-07-01')
 })
-test('independent edits merge, identical replay is clean, conflicts require choice',()=>{
- const d=seed(),a=structuredClone(d),b=structuredClone(d)
- a.measurements.a={day:w,kg:60};b.goals.b={title:'B'}
- assert.ok(reconcile(d,a,b).data.goals.b);assert.deepEqual(reconcile(d,a,a).changes,{})
- b.measurements.a={day:w,kg:61}
- assert.equal(reconcile(d,a,b).conflicts.length,1)
- assert.equal(reconcile(d,a,b,'local').data.measurements.a.kg,60)
- delete a.measurements.a;assert.equal(reconcile(b,a,b).changes.measurements.a,null)
+test('independent edits merge, identical replay is clean, conflicts require choice', () => {
+  const d = seed(),
+    a = structuredClone(d),
+    b = structuredClone(d)
+  a.measurements.a = { day: w, kg: 60 }
+  b.goals.b = { title: 'B' }
+  assert.ok(reconcile(d, a, b).data.goals.b)
+  assert.deepEqual(reconcile(d, a, a).changes, {})
+  b.measurements.a = { day: w, kg: 61 }
+  assert.equal(reconcile(d, a, b).conflicts.length, 1)
+  assert.equal(reconcile(d, a, b, 'local').data.measurements.a.kg, 60)
+  delete a.measurements.a
+  assert.equal(reconcile(b, a, b).changes.measurements.a, null)
 })
-test('lb displayed without changing stored kilograms',()=>{
- const s={...defaults,unit:'lb'};assert.ok(Math.abs(stored(kg(40,s),s)-40)<0.01)
+test('lb displayed without changing stored kilograms', () => {
+  const s = { ...defaults, unit: 'lb' }
+  assert.ok(Math.abs(stored(kg(40, s), s) - 40) < 0.01)
 })
 
-import {allowed} from '../lib/push-policy.ts'
-test('push only targets supported HTTPS services',()=>{
- assert.ok(allowed('https://web.push.apple.com/example'))
- assert.ok(allowed('https://fcm.googleapis.com/fcm/send/example'))
- for(const url of ['http://web.push.apple.com/test','https://unauthorized.example/test','https://fcm.googleapis.com.example/test','https://web.push.apple.com:444/test','bad'])assert.equal(allowed(url),false)
+import { allowed } from '../lib/push-policy.ts'
+test('push only targets supported HTTPS services', () => {
+  assert.ok(allowed('https://web.push.apple.com/example'))
+  assert.ok(allowed('https://fcm.googleapis.com/fcm/send/example'))
+  for (const url of [
+    'http://web.push.apple.com/test',
+    'https://unauthorized.example/test',
+    'https://fcm.googleapis.com.example/test',
+    'https://web.push.apple.com:444/test',
+    'bad',
+  ])
+    assert.equal(allowed(url), false)
 })
 
-test('repeated exercise within one session cannot trigger a suggestion',()=>{
- const d=seed(),p=d.templates[0];p.items[0].kg=40
- const t=begin(p,d,w,true);t.end=1
- t.items[0].done=Array(3).fill({kg:40,reps:12,poor:false,time:2})
- t.items.push(structuredClone(t.items[0]));d.sessions[t.id]=t
- assert.equal(recommend(p.items[0],d).next,0)
+test('repeated exercise within one session cannot trigger a suggestion', () => {
+  const d = seed(),
+    p = d.templates[0]
+  p.items[0].kg = 40
+  const t = begin(p, d, w, true)
+  t.end = 1
+  t.items[0].done = Array(3).fill({ kg: 40, reps: 12, poor: false, time: 2 })
+  t.items.push(structuredClone(t.items[0]))
+  d.sessions[t.id] = t
+  assert.equal(recommend(p.items[0], d).next, 0)
 })
-test('offer a rep increase for bodyweight and keep a manual override',()=>{
- const d=seed(),p=starter(4,defaults)
- for(let j=0;j<2;j++){
-  const t=begin(p,d,w,true);t.end=j+1
-  t.items[0].done=Array(3).fill({kg:0,reps:12,poor:false,time:2});d.sessions[t.id]=t
- }
- const i=p.items[0],advice=recommend(i,d)
- assert.equal(advice.next,13)
- d.decisions[i.id]={key:advice.key,kg:0,hi:14}
- assert.equal(begin(p,d,w,true).items[0].hi,14)
+test('offer a rep increase for bodyweight and keep a manual override', () => {
+  const d = seed(),
+    p = starter(4, defaults)
+  for (let j = 0; j < 2; j++) {
+    const t = begin(p, d, w, true)
+    t.end = j + 1
+    t.items[0].done = Array(3).fill({ kg: 0, reps: 12, poor: false, time: 2 })
+    d.sessions[t.id] = t
+  }
+  const i = p.items[0],
+    advice = recommend(i, d)
+  assert.equal(advice.next, 13)
+  d.decisions[i.id] = { key: advice.key, kg: 0, hi: 14 }
+  assert.equal(begin(p, d, w, true).items[0].hi, 14)
 })
-test('manual edits to working weight supersede last workout',()=>{
- const d=seed(),p=d.templates[0],x=p.items[0];x.kg=30
- const t=begin(p,d,w,true);t.end=1;d.sessions[t.id]=t
- t.pending={kg:32.5,reps:10,time:2,poor:false};register({...t,end:0})
- assert.equal(recommend(x,d).current,32.5)
- x.kg=25;assert.equal(recommend(x,d).current,25)
+test('manual edits to working weight supersede last workout', () => {
+  const d = seed(),
+    p = d.templates[0],
+    x = p.items[0]
+  x.kg = 30
+  const t = begin(p, d, w, true)
+  t.end = 1
+  d.sessions[t.id] = t
+  t.pending = { kg: 32.5, reps: 10, time: 2, poor: false }
+  register({ ...t, end: 0 })
+  assert.equal(recommend(x, d).current, 32.5)
+  x.kg = 25
+  assert.equal(recommend(x, d).current, 25)
 })
