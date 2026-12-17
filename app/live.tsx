@@ -1,7 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, ChevronDown, Clock3, List, Minus, Plus, Pencil, Info } from 'lucide-react'
-import { clock, kg, mass, stored, register, type Session, type LiveItem } from '../lib/model'
+import { Check, ChevronDown, Clock3, List, Minus, Plus, Pencil } from 'lucide-react'
+import {
+  clock,
+  kg,
+  mass,
+  parseLoad,
+  liveItem,
+  needsWeight,
+  register,
+  type Session,
+  type LiveItem,
+} from '../lib/model'
 import { useApp, Dialog, Toggle } from './ui'
+import { DemoButton } from './exercise-demo'
 import { Library } from './library'
 const complete = (x: LiveItem) => x.done.length >= x.sets || x.skip
 let sound: AudioContext | undefined
@@ -21,6 +32,50 @@ async function audio(play = false) {
     tone.stop(sound.currentTime + 0.4)
   } catch {}
 }
+function FirstLoad({ item, onSave }: { item: LiveItem; onSave: (kg: number) => void }) {
+  const { s } = useApp()
+  const [value, setValue] = useState(() => (item.kg ? String(kg(item.kg, s)).replace('.', ',') : ''))
+  const load = parseLoad(value, s)
+  return (
+    <form
+      className="firstLoad"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (load !== null) onSave(load)
+      }}
+    >
+      <label htmlFor="firstWeight">Hoeveel {s.unit} gebruik je?</label>
+      <div className="loadField">
+        <input
+          id="firstWeight"
+          aria-label="Werkelijk gewicht"
+          inputMode="decimal"
+          enterKeyHint="done"
+          value={value}
+          onFocus={(e) => e.target.select()}
+          autoComplete="off"
+          placeholder="0"
+          maxLength={9}
+          onChange={(e) => setValue(e.target.value)}
+        />
+        <b>{s.unit}</b>
+      </div>
+      <small>
+        {value && load === null
+          ? 'Vul een geldig gewicht boven nul in.'
+          : item.gear === 'Dumbbells'
+            ? 'Vul het gewicht per dumbbell in.'
+            : item.gear === 'Halterstang'
+              ? 'Tel het gewicht van de stang mee.'
+              : 'Gym onthoudt dit voor de volgende keer.'}
+      </small>
+      <button className="primary big" disabled={load === null}>
+        <Check />
+        Gewicht opslaan
+      </button>
+    </form>
+  )
+}
 export function Live({
   session: t,
   leave,
@@ -30,7 +85,7 @@ export function Live({
   leave: () => void
   summary: (id: string) => void
 }) {
-  const { edit, s, status, guest } = useApp()
+  const { edit, s, status, guest, data } = useApp()
   const [now, tick] = useState(Date.now),
     [modal, show] = useState(''),
     [input, weight] = useState(''),
@@ -121,7 +176,7 @@ export function Live({
     summary(t.id)
   }
   function ready() {
-    if (Date.now() < guard.current) return
+    if (needsWeight(i) || Date.now() < guard.current) return
     guard.current = Date.now() + 450
     if (s.beep) void audio()
     const end = Date.now()
@@ -135,6 +190,8 @@ export function Live({
     })
   }
   const setDone = complete(i)
+  const first = !pending && !resting && !setDone && needsWeight(i)
+  const corrected = parseLoad(input, s)
   return (
     <section className="live">
       <div className="row">
@@ -194,12 +251,20 @@ export function Live({
             <span className="eyebrow">
               {t.until ? 'Rust voorbij · ' : ''}Set {i.done.length + 1} van {i.sets}
             </span>
-            <button className="plain liveTitle" onClick={() => show('info')}>
-              <h1>
-                {i.name} <Info size={20} />
-              </h1>
-            </button>
-            {i.body ? (
+            <h1 className="liveName">{i.name}</h1>
+            <DemoButton exercise={i} label />
+            {first ? (
+              <FirstLoad
+                key={t.current + '-' + i.id}
+                item={i}
+                onSave={(v) =>
+                  change((a, x) => {
+                    x.kg = v
+                    x.weightConfirmed = true
+                  })
+                }
+              />
+            ) : i.body ? (
               <h2>Lichaamsgewicht</h2>
             ) : (
               <button className="load" onClick={correct} aria-label="Gewicht aanpassen">
@@ -213,12 +278,12 @@ export function Live({
                 <Pencil size={20} />
               </button>
             )}
-            <p className="target">{i.lo === i.hi ? i.hi : i.lo + '–' + i.hi} herhalingen</p>
+            {!first && <p className="target">{i.lo === i.hi ? i.hi : i.lo + '–' + i.hi} herhalingen</p>}
           </>
         )}
       </div>
       <div className="stack actions">
-        {resting ? (
+        {first ? null : resting ? (
           <button
             className="primary big"
             onClick={() =>
@@ -333,12 +398,16 @@ export function Live({
           />
           <button
             className="primary"
-            disabled={!input.trim() || !(+input.replace(',', '.') > 0 && +input.replace(',', '.') <= 1500)}
+            disabled={corrected === null}
             onClick={() => {
-              const val = stored(+input.replace(',', '.'), s)
+              const val = corrected
+              if (val === null) return
               change((a, x) => {
                 if (a.pending) a.pending.kg = val
-                else x.kg = val
+                else {
+                  x.kg = val
+                  x.weightConfirmed = true
+                }
               })
               show('')
             }}
@@ -347,31 +416,25 @@ export function Live({
           </button>
         </Dialog>
       )}
-      {modal === 'info' && (
-        <Dialog title={i.name} close={() => show('')}>
-          <p>
-            {i.gear} · {i.group}
-          </p>
-          <p>{i.tip}</p>
-        </Dialog>
-      )}
       {modal === 'list' && (
         <Dialog title="Oefeningen" close={() => show('')}>
           {t.items.map((x, n) => (
-            <button
-              className={'row secondary ' + (t.current === n ? 'accent' : '')}
-              key={n}
-              onClick={() => {
-                if (x.skip)
-                  change((a) => {
-                    a.items[n].skip = false
-                  })
-                select(n)
-              }}
-            >
-              {x.name}
-              <small>{x.skip ? 'Overgeslagen' : x.done.length + ' / ' + x.sets}</small>
-            </button>
+            <div className="inline" key={n + '-' + x.id}>
+              <button
+                className={'row secondary grow ' + (t.current === n ? 'accent' : '')}
+                onClick={() => {
+                  if (x.skip)
+                    change((a) => {
+                      a.items[n].skip = false
+                    })
+                  select(n)
+                }}
+              >
+                {x.name}
+                <small>{x.skip ? 'Overgeslagen' : x.done.length + ' / ' + x.sets}</small>
+              </button>
+              <DemoButton exercise={x} />
+            </div>
           ))}
           <button className="secondary" onClick={() => show('add')}>
             <Plus />
@@ -402,7 +465,7 @@ export function Live({
             pick={(x) => {
               change((a) => {
                 const pos = a.items.findIndex((i) => i.id === x.id)
-                if (pos === -1) a.items.push({ ...x, done: [], skip: false })
+                if (pos === -1) a.items.push(liveItem(x, data))
                 a.current = pos === -1 ? a.items.length - 1 : pos
                 a.items[a.current].skip = false
                 a.until = 0

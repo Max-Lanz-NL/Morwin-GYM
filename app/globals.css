@@ -1193,3 +1193,137 @@ dialog::backdrop {
     max-width: 65%;
   }
 }
+
+.demoButton,
+.seeDemo {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.seeDemo {
+  align-self: center;
+  gap: 8px;
+  min-height: 44px;
+  background: var(--rose);
+  border-radius: 24px;
+  padding: 8px 18px;
+  font-size: 0.92rem;
+}
+.demo {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.demoScene {
+  overflow: hidden;
+  position: relative;
+  background: radial-gradient(ellipse at 50% 35%, #fff, #edf0f3);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+.dark .demoScene {
+  background: radial-gradient(ellipse at 50% 32%, #4c515d, #282b33);
+}
+.demoScene canvas {
+  display: block;
+  width: 100%;
+  height: clamp(195px, 36dvh, 332px);
+}
+.demoScene .angle {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 2px 6px #10101516;
+}
+.demoControls {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.demoControls button {
+  flex: none;
+  padding: 0 10px;
+  background: var(--soft);
+  border-radius: 50%;
+  font-variant-numeric: tabular-nums;
+}
+.demoControls button:last-child {
+  border-radius: 12px;
+  width: 57px;
+}
+.demoControls button:first-child {
+  background: var(--red);
+  color: white;
+}
+.demoControls button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--rose);
+}
+.demoControls input {
+  min-width: 0;
+  flex: 1;
+}
+.liveName {
+  font-size: clamp(1.7rem, 6.6vw, 2.1rem);
+}
+.live .seeDemo {
+  margin-top: -10px;
+}
+.firstLoad {
+  width: 100%;
+  max-width: 348px;
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+}
+.firstLoad label {
+  font-size: 1.04rem;
+}
+.firstLoad button {
+  width: 100%;
+}
+.loadField {
+  display: flex;
+  position: relative;
+  width: 100%;
+}
+.loadField input {
+  font-size: 2rem;
+  text-align: center;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  padding-inline: 48px;
+  border-radius: 16px;
+}
+.loadField b {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  right: 18px;
+  color: var(--muted);
+}
+.live:has(.firstLoad) .stage {
+  padding-block: 6px;
+  gap: 17px;
+}
+@media (max-width: 440px) {
+  .editItem:has(.demoButton) > .row:first-child {
+    display: grid;
+    grid-template-columns: 1fr repeat(3, 44px);
+  }
+  .editItem:has(.demoButton) > .row:first-child .plain {
+    grid-column: 1/5;
+  }
+  .editItem .demoButton {
+    justify-self: end;
+    grid-column: 2/3;
+  }
+  .panel.rows .row:has(.demoButton) {
+    gap: 2px;
+  }
+  .panel.rows .row .demoButton {
+    margin-inline: 2px;
+  }
+}

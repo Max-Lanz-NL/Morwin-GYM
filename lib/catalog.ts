@@ -8,6 +8,7 @@ export type Exercise = {
   tip: string
   family: string
   body: boolean
+  demoId?: string
 }
 const source = `
 Borst|Triceps,Schouders|press|Bankdrukken|Halterstang|Breng de stang rustig richting borst en duw recht omhoog.

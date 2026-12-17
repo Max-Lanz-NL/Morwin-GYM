@@ -61,7 +61,13 @@ export type Item = Exercise & {
 export type Plan = { name: string; items: Item[]; minutes: number; groups: string[] }
 export type Week = { days: (Plan | null)[]; pause: boolean; manual?: boolean }
 export type Result = { kg: number; reps: number; time: number; poor: boolean }
-export type LiveItem = Item & { initialKg?: number; initialHi?: number; done: Result[]; skip: boolean }
+export type LiveItem = Item & {
+  weightConfirmed?: boolean
+  initialKg?: number
+  initialHi?: number
+  done: Result[]
+  skip: boolean
+}
 export type Session = {
   id: string
   name: string
@@ -248,6 +254,32 @@ export function recommend(item: Item, d: Data) {
       : 0
   return { current, hi, next, key }
 }
+// Actual completed sets count as experience. A template weight is only a suggestion.
+export function liveItem(i: Item, d: Data): LiveItem {
+  const a = recommend(i, d)
+  const previous = performances(i.id, history(d)).find(
+    ({ x }) => !x.body && x.gear === i.gear && x.done.some((r) => r.kg > 0),
+  )
+  return {
+    ...i,
+    initialKg: i.kg,
+    initialHi: i.hi,
+    kg: i.body ? 0 : a.current,
+    hi: a.hi,
+    done: [],
+    skip: false,
+    weightConfirmed: !!previous || i.body,
+  }
+}
+export function needsWeight(i: LiveItem) {
+  return !i.body && (!(i.kg > 0) || (i.weightConfirmed === false && !i.done.length))
+}
+export function parseLoad(input: string, s: Settings) {
+  const v = input.trim()
+  if (!/^(?:\d+(?:[.,]\d{1,3})?|[.,]\d{1,3})$/.test(v)) return null
+  const val = stored(Number(v.replace(',', '.')), s)
+  return val > 0 && val <= 1500 ? val : null
+}
 export function begin(p: Plan, d: Data, day: string, planned: boolean): Session {
   return {
     id: uid(),
@@ -260,17 +292,22 @@ export function begin(p: Plan, d: Data, day: string, planned: boolean): Session 
     pending: null,
     name: p.name,
     expected: duration(p),
-    items: p.items.map((i) => {
-      const a = recommend(i, d)
-      return { ...i, initialKg: i.kg, initialHi: i.hi, kg: a.current, hi: a.hi, done: [], skip: false }
-    }),
+    items: p.items.map((i) => liveItem(i, d)),
   }
 }
 export function register(s: Session) {
   const i = s.items[s.current]
   if (!s.pending || i.done.length >= i.sets || s.end) return
   i.done.push(s.pending)
+  i.weightConfirmed = true
   i.kg = s.pending.kg
+  // The same movement can occur twice in a custom workout.
+  for (const other of s.items) {
+    if (other.id === i.id && other.gear === i.gear && needsWeight(other) && i.kg > 0) {
+      other.kg = other.kg || i.kg
+      other.weightConfirmed = true
+    }
+  }
   s.pending = null
 }
 export function records(s: Session, log: Session[]) {

@@ -1,3 +1,4 @@
+import { DemoButton } from './exercise-demo'
 import { useEffect, useState } from 'react'
 import {
   ArrowRight,
@@ -153,6 +154,7 @@ export function Home() {
                   <b>{x.name}</b>
                   <small>{prescription(x)}</small>
                 </div>
+                <DemoButton exercise={x} />
               </div>
             ))
           : [0, 1, 2].map((n) => (
@@ -174,9 +176,12 @@ function Preview({ p, close }: { p: Plan; close: () => void }) {
     <Dialog title={p.name} close={close}>
       <PlanInfo p={p} />
       {p.items.map((x, n) => (
-        <div key={n}>
-          <b>{x.name}</b>
-          <small>{prescription(x)}</small>
+        <div key={n} className="row">
+          <div>
+            <b>{x.name}</b>
+            <small>{prescription(x)}</small>
+          </div>
+          <DemoButton exercise={x} />
         </div>
       ))}
       <button className="primary big" onClick={() => start(p)}>
@@ -459,9 +464,12 @@ export function Planning({ initial }: { initial: string }) {
               <h3>{p.name}</h3>
               <PlanInfo p={p} />
               {p.items.map((x, n) => (
-                <div key={n}>
-                  <b>{x.name}</b>
-                  <small>{prescription(x)}</small>
+                <div key={n} className="row">
+                  <div>
+                    <b>{x.name}</b>
+                    <small>{prescription(x)}</small>
+                  </div>
+                  <DemoButton exercise={x} />
                 </div>
               ))}
               <small>

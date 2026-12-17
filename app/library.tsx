@@ -1,5 +1,6 @@
+import { DemoButton, DemoSelect } from './exercise-demo'
 import { useState } from 'react'
-import { Heart, Plus, ChevronDown, ChevronUp, Trash2, Lock, LockOpen, Dumbbell, Search } from 'lucide-react'
+import { Heart, Plus, ChevronDown, ChevronUp, Trash2, Lock, LockOpen, Search } from 'lucide-react'
 import { groups, alternatives, type Exercise } from '../lib/catalog'
 import { uid, kg, stored, list, makeItem, mass, type Item, type Plan } from '../lib/model'
 import { useApp, Num, Dialog, Toggle } from './ui'
@@ -83,6 +84,7 @@ export function Library({ pick }: { pick?: (x: Item) => void }) {
                 {x.group} · {x.gear}
               </small>
             </button>
+            <DemoButton exercise={x} />
             <button
               aria-label={'Favoriet ' + x.name}
               className={'icon ' + (s.favorites.includes(x.id) ? 'accent' : '')}
@@ -105,9 +107,7 @@ export function Library({ pick }: { pick?: (x: Item) => void }) {
       </div>
       {view && (
         <Dialog title={view.name} close={() => open(undefined)}>
-          <div className="visual">
-            <Dumbbell size={60} strokeWidth={1.3} />
-          </div>
+          <DemoButton exercise={view} label />
           <b>{[view.group, ...view.secondary].join(' · ')}</b>
           <small>
             {view.gear} · {view.type}
@@ -202,6 +202,7 @@ export function Library({ pick }: { pick?: (x: Item) => void }) {
               <option>Isolatie</option>
             </select>
           </label>
+          <DemoSelect value={own.demoId} choose={(demoId) => custom({ ...own, demoId })} />
           <Toggle title="Lichaamsgewicht" value={own.body} on={(body) => custom({ ...own, body })} />
           <label>
             Vergelijkbaar met
@@ -307,6 +308,7 @@ export function Editor({ plan, set }: { plan: Plan; set: (p: Plan) => void }) {
                 {!x.body ? ' · ' + (x.kg ? mass(x.kg, s) : 'gewicht kiezen') : ''}
               </small>
             </button>
+            <DemoButton exercise={x} />
             <button className="icon" aria-label="Hoger" disabled={!n} onClick={() => move(n, n - 1)}>
               <ChevronUp />
             </button>

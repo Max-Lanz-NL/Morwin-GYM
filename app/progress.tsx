@@ -1,3 +1,4 @@
+import { DemoButton } from './exercise-demo'
 import { useState } from 'react'
 import { ArrowUpRight, Check, Plus, Trophy, Scale, ChevronRight } from 'lucide-react'
 import {
@@ -201,7 +202,10 @@ function Detail({ t }: { t: Session }) {
     <div className="panel rows">
       {t.items.map((x, j) => (
         <div key={j}>
-          <b>{x.name}</b>
+          <div className="row">
+            <b>{x.name}</b>
+            <DemoButton exercise={x} />
+          </div>
           <p>
             {x.done
               .map((r) => (x.body ? '' : mass(r.kg, s) + ' × ') + r.reps + (r.poor ? '*' : ''))

@@ -3,6 +3,9 @@ import assert from 'node:assert/strict'
 import { catalog, alternatives } from '../lib/catalog.ts'
 import {
   begin,
+  needsWeight,
+  liveItem,
+  parseLoad,
   generate,
   ready,
   empty,
@@ -21,6 +24,7 @@ import {
   kg,
 } from '../lib/model.ts'
 import { proposal, minutes, overhead, slot } from '../lib/calendar.ts'
+import { pose, demoFor } from '../lib/motion.ts'
 import { reconcile } from '../lib/merge.ts'
 const w = '2027-01-04',
   next = add(w, 7)
@@ -201,4 +205,72 @@ test('manual edits to working weight supersede last workout', () => {
   assert.equal(recommend(x, d).current, 32.5)
   x.kg = 25
   assert.equal(recommend(x, d).current, 25)
+})
+
+test('every exercise has a moving demonstration with stable geometry', () => {
+  for (const item of catalog) {
+    assert.equal(demoFor(item), item)
+    const start = pose(item, 0)
+    assert.ok(
+      pose(item, 1).points.some((p, i) => p.distanceTo(start.points[i]) > 3),
+      item.name,
+    )
+    for (const side of [true, false])
+      for (let n = 0; n <= 20; n++) {
+        const frame = pose(item, n / 20, side)
+        assert.ok(
+          frame.parts.every(
+            ({ a, b, r, w }) => r > 0 && w > 0 && Number.isFinite(a.lengthSq() + b.lengthSq()),
+          ),
+          item.name,
+        )
+        if (item.family === 'squat') assert.ok(frame.points[0].y >= frame.points[2].y - 2)
+        if (item.id === 'leg-press') assert.ok(frame.points[2].y > frame.points[0].y)
+      }
+  }
+  assert.equal(demoFor({ id: 'mine', demoId: catalog[0].id }), catalog[0])
+  assert.equal(demoFor({ id: 'mine' }), undefined)
+})
+test('first load is required even with a template, then kept for this exercise', () => {
+  const d = seed(),
+    p = d.templates[0]
+  p.items[0].kg = 20
+  const first = begin(p, d, w, true),
+    i = first.items[0]
+  assert.ok(needsWeight(i))
+  assert.equal(i.kg, 20)
+  assert.equal(needsWeight({ ...i, body: true, kg: 0 }), false)
+  assert.equal(needsWeight({ ...i, weightConfirmed: true, kg: 0 }), true)
+  i.kg = 37.5
+  i.weightConfirmed = true
+  assert.equal(needsWeight(i), false)
+  first.pending = { kg: i.kg, reps: 9, time: 2, poor: false }
+  register(first)
+  first.end = 3
+  d.sessions[first.id] = first
+  const again = liveItem(p.items[0], d)
+  assert.equal(again.kg, 37.5)
+  assert.equal(needsWeight(again), false)
+  assert.ok(needsWeight(liveItem(p.items[1], d)))
+  assert.ok(needsWeight(liveItem({ ...p.items[0], gear: 'Machine' }, d)))
+  i.done = []
+  assert.ok(needsWeight(liveItem(p.items[0], d)))
+})
+test('weight entry accepts decimals in the chosen unit and rejects invalid weights', () => {
+  for (const input of ['0', '0,0', '', '-1', '1e2', '40kg', '1.2.3', '1501'])
+    assert.equal(parseLoad(input, defaults), null)
+  for (const input of ['7,5', '7.5', ' 7,5 ']) assert.equal(parseLoad(input, defaults), 7.5)
+  const lb = { ...defaults, unit: 'lb' }
+  assert.equal(parseLoad('20', lb), stored(20, lb))
+})
+
+test('two blocks for the same exercise in one plan only ask for a starting weight once', () => {
+  const d = seed(),
+    p = d.templates[0]
+  p.items = [p.items[0], { ...p.items[0], kg: 0 }]
+  const t = begin(p, d, w, true)
+  t.pending = { kg: 22.5, reps: 9, time: 2, poor: false }
+  register(t)
+  assert.equal(needsWeight(t.items[1]), false)
+  assert.equal(t.items[1].kg, 22.5)
 })
