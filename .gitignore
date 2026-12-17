@@ -8,3 +8,7 @@ next-env.d.ts
 supabase/.temp/
 test-results/
 *.log
+
+public/apple-touch-icon.png
+public/gym-*.png
+public/sw.js

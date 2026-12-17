@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400" fill="none">
+<defs>
+<linearGradient id="tread" x2="0" y2="1"><stop stop-color="#909197"/><stop offset=".04" stop-color="#64656a"/><stop offset=".12" stop-color="#292a30"/><stop offset=".33" stop-color="#101014"/><stop offset=".56" stop-color="#26262b"/><stop offset=".7" stop-color="#121217"/><stop offset=".96" stop-color="#080809"/><stop offset="1" stop-color="#303035"/></linearGradient>
+<linearGradient id="red" x2="0" y2="1"><stop stop-color="#ffa097"/><stop offset=".14" stop-color="#f1433f"/><stop offset=".45" stop-color="#b20b0c"/><stop offset=".9" stop-color="#700608"/><stop offset="1" stop-color="#cf2521"/></linearGradient>
+<linearGradient id="metal" x2="0" y2="1"><stop stop-color="#292931"/><stop offset=".19" stop-color="#babac0"/><stop offset=".27" stop-color="#e7e7ea"/><stop offset=".44" stop-color="#4f4f57"/><stop offset=".58" stop-color="#19191f"/><stop offset=".94" stop-color="#87888e"/><stop offset="1" stop-color="#19191f"/></linearGradient>
+<linearGradient id="rim" x2=".6" y2="1"><stop stop-color="#bababc"/><stop offset=".38" stop-color="#55565b"/><stop offset=".55" stop-color="#16161c"/><stop offset="1" stop-color="#050506"/></linearGradient>
+<linearGradient id="face" x2=".3" y2="1"><stop stop-color="#48484e"/><stop offset=".6" stop-color="#1f2025"/><stop offset="1" stop-color="#101013"/></linearGradient>
+<pattern id="grid" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M0 0L5 5M0 5L5 0" stroke="#111116" stroke-width="1" opacity=".8"/></pattern>
+<filter id="grain"><feTurbulence baseFrequency=".7" numOctaves="3" stitchTiles="stitch"/><feComposite in2="SourceGraphic" operator="in"/></filter>
+<g id="plate">
+ <path d="M0 -119 H36 A72 119 0 0 1 36 119 H0 A72 119 0 0 1 0 -119" fill="url(#tread)" stroke="#0a0a0c"/>
+ <ellipse rx="72" ry="119" cx="36" fill="url(#rim)"/>
+ <ellipse rx="69" ry="116" cx="37" fill="url(#face)"/>
+ <ellipse rx="57" ry="99" cx="38" fill="#141418" stroke="#414144" stroke-width="2"/>
+ <ellipse rx="55" ry="97" cx="38" fill="url(#face)" stroke="#0c0c10" stroke-width="2"/>
+</g>
+<g id="weight">
+ <use href="#plate"/>
+ <use href="#plate" x="30"/>
+ <path d="M34 -119H44 A72 119 0 0 0 44 119H34 A72 119 0 0 1 34 -119" fill="url(#red)"/>
+ <use href="#plate" x="65"/>
+</g>
+<g id="gear">
+ <use href="#weight" x="112"/>
+ <path d="M214 -35H243 V35H214 A20 35 0 0 1 214 -35" fill="url(#metal)"/>
+ <path d="M243 -26H460 V26H243 A13 26 0 0 1 243 -26" fill="url(#metal)"/>
+ <rect x="260" y="-25" width="158" height="50" fill="url(#grid)"/>
+ <path d="M387 -38H434V38H387A21 38 0 0 1 387 -38" fill="url(#metal)"/>
+ <use href="#weight" x="405"/>
+ <ellipse cx="509" rx="49" ry="86" stroke="#e82e2d" stroke-width="3"/>
+ <ellipse cx="510" rx="39" ry="71" fill="url(#face)" stroke="#101013" stroke-width="3"/>
+ <g transform="translate(482 -31) scale(.25 .36)">
+    <path d="M92 20H145C157 20 163 28 157 39L84 157C80 165 74 168 64 168H16C4 168 -1 160 6 150L77 34C82 25 87 20 92 20Z" fill="#ef4141" />
+    <path d="M170 75H210C222 75 228 83 222 94L183 156C179 164 173 168 164 168H125C113 168 107 160 113 149L155 89C161 79 164 75 170 75Z" fill="#c31b22" />
+  </g>
+</g></defs>
+<g transform="translate(1 194) rotate(-23 300 0)"><use href="#gear"/><use href="#gear" filter="url(#grain)" opacity=".115"/></g>
+</svg>
