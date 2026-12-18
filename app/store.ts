@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { unsubscribe } from '../lib/push'
 import { cloud } from '../lib/cloud'
-import { empty, prefs, type Data } from '../lib/model'
+import { empty, prefs, refreshEstimates, type Data } from '../lib/model'
 import { reconcile, equal, type Snapshot, type Cache } from '../lib/merge'
 let connection: Promise<IDBDatabase> | undefined
 function local(id: string, save?: Cache | null) {
@@ -36,6 +36,7 @@ export function useGym(id: string) {
     [storageError, fail] = useState(false)
   const ref = useRef<Cache | undefined>(undefined),
     busy = useRef(false),
+    pending = useRef(false),
     alive = useRef(true),
     timer = useRef(0),
     lastWrite = useRef(Promise.resolve())
@@ -51,7 +52,14 @@ export function useGym(id: string) {
   function edit(fn: (d: Data) => void) {
     if (!ref.current) return
     const next = structuredClone(ref.current.data)
+    const previous = ref.current.data
     fn(next)
+    if (
+      !equal(previous.templates, next.templates) ||
+      !equal(previous.weeks, next.weeks) ||
+      Object.values(next.sessions).some((t) => t.end && !previous.sessions[t.id]?.end)
+    )
+      refreshEstimates(next)
     save({ ...ref.current, data: next })
     if (!guest) {
       show('Nog niet gesynchroniseerd')
@@ -60,7 +68,11 @@ export function useGym(id: string) {
     }
   }
   async function sync(prefer?: 'local' | 'remote') {
-    if (!cloud || guest || busy.current || !ref.current || !alive.current) return
+    if (!cloud || guest || !ref.current || !alive.current) return
+    if (busy.current) {
+      pending.current = true
+      return
+    }
     if (!prefs(ref.current.data).sync && !prefer) {
       show('Sync uit')
       return
@@ -110,7 +122,15 @@ export function useGym(id: string) {
         }
         if (!alive.current) return
         if (ref.current !== here) {
-          const newer = reconcile(here.data, ref.current.data, remote.data, 'local')
+          // Preserve edits made during the request. A concurrent change to the same entry
+          // still needs the ordinary conflict dialog on the next pass.
+          const newer = reconcile(here.data, ref.current.data, remote.data)
+          if (newer.conflicts.length) {
+            save({ base: { ...remote, data: here.data }, data: ref.current.data })
+            warn('conflict')
+            show('Keuze nodig')
+            return
+          }
           save({ base: remote, data: newer.data })
           continue
         }
@@ -120,11 +140,16 @@ export function useGym(id: string) {
         show('Gesynchroniseerd')
         return
       }
-      throw Error()
+      show('Wijzigingen wachten op synchronisatie')
     } catch {
       show('Sync mislukt · lokaal bewaard')
     } finally {
       busy.current = false
+      if (pending.current && alive.current) {
+        pending.current = false
+        window.clearTimeout(timer.current)
+        timer.current = window.setTimeout(() => void sync(), 350)
+      }
     }
   }
   useEffect(() => {
@@ -145,7 +170,8 @@ export function useGym(id: string) {
     const refresh = () => {
       if (!document.hidden) void sync()
     }
-    const interval = setInterval(refresh, 45000)
+    const interval = setInterval(refresh, 10000)
+    document.addEventListener('visibilitychange', refresh)
     window.addEventListener('online', refresh)
     window.addEventListener('offline', refresh)
     window.addEventListener('focus', refresh)
@@ -153,6 +179,7 @@ export function useGym(id: string) {
       stopped = true
       alive.current = false
       clearInterval(interval)
+      document.removeEventListener('visibilitychange', refresh)
       clearTimeout(timer.current)
       window.removeEventListener('online', refresh)
       window.removeEventListener('offline', refresh)
@@ -186,5 +213,15 @@ export function useGym(id: string) {
     if (!keep) await local(id, null)
     location.replace('/')
   }
-  return { data: cache?.data, edit, sync, conflict, storageError, remove, guest, status }
+  return {
+    revision: cache?.base?.revision,
+    data: cache?.data,
+    edit,
+    sync,
+    conflict,
+    storageError,
+    remove,
+    guest,
+    status,
+  }
 }

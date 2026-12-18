@@ -274,3 +274,68 @@ test('two blocks for the same exercise in one plan only ask for a starting weigh
   assert.equal(needsWeight(t.items[1]), false)
   assert.equal(t.items[1].kg, 22.5)
 })
+
+import { transfer } from '../lib/transfer.ts'
+test('board swaps, reorders, copies independently, last move creates rest', () => {
+  const p = starter(1, defaults),
+    q = starter(2, defaults)
+  const a = [p, null, q, null, null, null, null]
+  const b = transfer(a, { day: 0 }, 2)
+  assert.deepEqual(b[0], q)
+  assert.deepEqual(b[2], p)
+  const c = transfer(b, { day: 2, idx: 0 }, 2, 1)
+  assert.equal(c[2].items[1].id, p.items[0].id)
+  const copy = transfer(c, { day: 2, idx: 0 }, 1, undefined, true)
+  assert.equal(copy[1].items.length, 1)
+  copy[1].items[0].sets = 11
+  assert.notEqual(copy[2].items[0].sets, 11)
+  assert.equal(transfer(copy, { day: 1, idx: 0 }, 2)[1], null)
+})
+test('privacy, weekday window and school finish', () => {
+  const d = seed()
+  ready(d, w)
+  const s = { ...defaults, windows: { 0: { school: true, from: '12:00', until: '19:00' } } }
+  const events = [{ day: w, id: 'class', start: '15:45', end: '16:55', calendar: 'school' }]
+  const r = proposal(
+    { events, calendars: [], tasks: [], preferences: {} },
+    d,
+    w,
+    s,
+    new Date('2027-01-03T11:00Z'),
+  )
+  assert.equal(r.added[0].title, 'Gym')
+  assert.equal(r.added[0].start, '16:55')
+  assert.equal(r.added[0].note, undefined)
+  assert.equal(slot(events, w, 120, s), undefined)
+})
+test('timing learns from completed sets, caps outliers and respects overrides', () => {
+  const d = seed(),
+    p = d.templates[0]
+  const start = duration(p, d)
+  const a = begin(p, d, w, true)
+  a.start = 0
+  let time = 0
+  for (const x of a.items)
+    for (let k = 0; k < x.sets; k++) {
+      const started = time + 120000
+      time = started + 90000
+      x.done.push({ kg: 10, reps: 10, time, started, poor: false })
+    }
+  a.end = time
+  d.sessions[a.id] = a
+  assert.ok(duration(p, d) > start)
+  assert.equal(duration({ ...p, minutes: 60 }, d), 60)
+})
+test('settings from two devices merge independent changes and pause for conflicts', () => {
+  const a = seed(),
+    b = structuredClone(a),
+    c = structuredClone(a)
+  b.settings.me.theme = 'Donker'
+  c.settings.me.auto = true
+  const r = reconcile(a, b, c)
+  assert.equal(r.data.settings.me.auto, true)
+  assert.equal(r.data.settings.me.theme, 'Donker')
+  assert.equal(r.conflicts.length, 0)
+  c.settings.me.theme = 'Licht'
+  assert.ok(reconcile(a, b, c).conflicts.length)
+})

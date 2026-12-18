@@ -158,6 +158,13 @@ export function Live({
     total = t.items.reduce((a, x) => a + x.sets, 0),
     done = t.items.reduce((a, x) => a + x.done.length, 0)
   const resting = !pending && remaining > 0
+  const setDone = complete(i)
+  const first = !pending && !resting && !setDone && needsWeight(i)
+  const started = useRef(0)
+  useEffect(() => {
+    if (!first && !setDone && !pending && !resting) started.current = Date.now()
+    else started.current = 0
+  }, [first, setDone, !!pending, resting, t.current, i.done.length])
   function finish() {
     if (!done) {
       if (!confirm('Deze lege training verwijderen?')) return
@@ -185,12 +192,16 @@ export function Live({
     change((a, x) => {
       if (!a.pending && !complete(x)) {
         a.until = end + x.rest * 1000
-        a.pending = { time: end, reps: x.done.at(-1)?.reps ?? x.hi, kg: x.kg, poor: false }
+        a.pending = {
+          started: started.current || undefined,
+          time: end,
+          reps: x.done.at(-1)?.reps ?? x.hi,
+          kg: x.kg,
+          poor: false,
+        }
       }
     })
   }
-  const setDone = complete(i)
-  const first = !pending && !resting && !setDone && needsWeight(i)
   const corrected = parseLoad(input, s)
   return (
     <section className="live">
@@ -198,18 +209,15 @@ export function Live({
         <button className="icon" aria-label="Training minimaliseren" disabled={!!pending} onClick={leave}>
           <ChevronDown />
         </button>
-        <strong>{t.name}</strong>
+        <span aria-hidden="true" />
         <button
           className="icon"
-          aria-label="Oefeningen wisselen"
+          aria-label="Wissel oefening"
           disabled={!!pending}
           onClick={() => show('list')}
         >
           <List />
         </button>
-      </div>
-      <div className="track">
-        <div style={{ width: (100 * done) / total + '%' }} />
       </div>
       <div className="stage">
         {resting || pending ? (
@@ -304,9 +312,7 @@ export function Live({
             Klaar
           </button>
         )}
-        <button className="link" disabled={!!pending} onClick={() => show('list')}>
-          Wissel oefening
-        </button>
+
         {!guest && status !== 'Gesynchroniseerd' && <small>{status}</small>}
       </div>
       {pending && (

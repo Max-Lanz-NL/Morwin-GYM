@@ -1,4 +1,4 @@
-import { type Data, type Settings, add, forDay, duration, today, nowTime } from './model.ts'
+import { type Data, type Settings, add, forDay, duration, index, today, nowTime } from './model.ts'
 export type Event = {
   day: string
   start: string
@@ -27,7 +27,18 @@ export const time = (n: number) =>
 export const overhead = (s: Settings) => s.there + s.before + s.after + s.back
 export function slot(events: Event[], day: string, len: number, s: Settings, earliest = 0) {
   const size = len + overhead(s)
-  for (let m = Math.max(earliest, minutes(s.from)); m + size <= minutes(s.until); m++) {
+  const pref = s.windows?.[index(day)]
+  const school = pref?.school
+    ? Math.max(
+        0,
+        ...events.filter((e) => e.day === day && e.calendar === 'school').map((e) => minutes(e.end)),
+      )
+    : 0
+  for (
+    let m = Math.max(school, earliest, minutes(pref?.from || s.from));
+    m + size <= minutes(pref?.until || s.until);
+    m++
+  ) {
     if (!events.some((e) => day === e.day && m < minutes(e.end) && m + size > minutes(e.start)))
       return { start: time(m), train: time(m + s.there + s.before), end: time(m + size) }
   }
@@ -48,8 +59,10 @@ export function proposal(data: Workspace, d: Data, w: string, s: Settings, now =
       p = forDay(d, day)
     if (!p || day < today(now)) continue
     const id = 'morwin-gym-' + day,
-      existing = data.events.find((x) => x.id === id)
-    const len = duration(p)
+      existing = data.events.find(
+        (x) => x.id === id || (x.day === day && x.calendar === 'morwin-gym' && x.id.startsWith('mg-auto-')),
+      )
+    const len = duration(p, d)
     if (existing) {
       lines[day] =
         'In agenda · ' +
@@ -58,7 +71,7 @@ export function proposal(data: Workspace, d: Data, w: string, s: Settings, now =
         existing.start +
         '–' +
         existing.end +
-        (existing.title !== p.name || minutes(existing.end) - minutes(existing.start) !== len + overhead(s)
+        (minutes(existing.end) - minutes(existing.start) !== len + overhead(s)
           ? ' · controleer wijziging in Calendar'
           : '')
       continue
@@ -77,11 +90,10 @@ export function proposal(data: Workspace, d: Data, w: string, s: Settings, now =
     const event = {
       day,
       id,
-      title: p.name,
+      title: 'Gym',
       start: t.start,
       end: t.end,
       calendar: 'morwin-gym',
-      note: 'Morwin Gym · training ' + t.train + '–' + time(minutes(t.train) + len) + ' · planning ' + day,
     }
     lines[day] = t.start + '–' + t.end + ' · trainen vanaf ' + t.train
     added.push(event)
@@ -90,7 +102,7 @@ export function proposal(data: Workspace, d: Data, w: string, s: Settings, now =
   if (added.length && !next.calendars.some((c) => c.id === 'morwin-gym'))
     next.calendars.push({
       id: 'morwin-gym',
-      title: 'Morwin Gym',
+      title: 'Gym',
       icon: 'sport',
       visible: true,
       color: '#DC2626',

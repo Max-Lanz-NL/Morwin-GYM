@@ -33,6 +33,7 @@ export const defaults = {
   wake: true,
   auto: false,
   calendar: false,
+  windows: {} as Record<string, { from: string; until: string; school: boolean }>,
   from: '16:00',
   until: '22:00',
   before: 5,
@@ -58,9 +59,9 @@ export type Item = Exercise & {
   step: number
   fixed: boolean
 }
-export type Plan = { name: string; items: Item[]; minutes: number; groups: string[] }
-export type Week = { days: (Plan | null)[]; pause: boolean; manual?: boolean }
-export type Result = { kg: number; reps: number; time: number; poor: boolean }
+export type Plan = { estimate?: number; name: string; items: Item[]; minutes: number; groups: string[] }
+export type Week = { seed?: boolean; days: (Plan | null)[]; pause: boolean; manual?: boolean }
+export type Result = { started?: number; kg: number; reps: number; time: number; poor: boolean }
 export type LiveItem = Item & {
   weightConfirmed?: boolean
   initialKg?: number
@@ -125,16 +126,82 @@ export const makeItem = (x: Exercise, s: Settings): Item => ({
   step: s.step,
   fixed: false,
 })
-export const duration = (p: Plan) =>
-  p.minutes ||
-  (!p.items.length
-    ? 0
-    : Math.ceil(
-        (180 +
-          p.items.reduce((n, x) => n + x.sets * 45 + (x.sets - 1) * x.rest, 0) +
-          (p.items.length - 1) * 75) /
-          60,
-      ))
+// Learn from recent plausible intervals. A manually selected number of minutes always wins.
+export function duration(p: Plan, d?: Data) {
+  if (p.minutes || !p.items.length) return p.minutes || 0
+  if (!d && p.estimate) return p.estimate
+  const log = d ? history(d).slice(0, 24) : []
+  const smooth = (prior: number, samples: number[]) =>
+    (prior * 4 + samples.slice(0, 12).reduce((a, b) => a + b, 0)) / (4 + Math.min(samples.length, 12))
+  const transitions: number[] = [],
+    elapsed: number[] = []
+  const observed = new Map<string, { work: number[]; pause: number[] }>()
+  for (const session of log) {
+    const events = session.items
+      .flatMap((x) => x.done.map((r) => ({ x, r })))
+      .sort((a, b) => a.r.time - b.r.time)
+    for (const [j, { x, r }] of events.entries()) {
+      const list = observed.get(x.id) || { work: [], pause: [] }
+      observed.set(x.id, list)
+      const prev = events[j - 1]
+      const effort = r.started ? (r.time - r.started) / 1000 : 0
+      if (effort >= 8 && effort <= 150) list.work.push(effort)
+      if (!prev) continue
+      const gap = (r.time - prev.r.time) / 1000
+      const pause = gap - (effort >= 8 && effort <= 150 ? effort : 45)
+      if (pause >= 5 && pause <= 360) {
+        if (prev.x === x) list.pause.push(pause - x.rest)
+        else transitions.push(pause)
+      }
+    }
+    const sec = (session.end - session.start) / 1000
+    if (
+      session.items.length === p.items.length &&
+      p.items.every((x) => session.items.some((y) => y.id === x.id && y.done.length === x.sets)) &&
+      sec > 120 &&
+      sec < 14400
+    )
+      elapsed.push(sec)
+  }
+  const seconds =
+    180 +
+    p.items.reduce((n, x) => {
+      const seen = observed.get(x.id)
+      return (
+        n +
+        x.sets * smooth(45, seen?.work || []) +
+        (x.sets - 1) * Math.max(5, x.rest + smooth(0, seen?.pause || []))
+      )
+    }, 0) +
+    Math.max(0, p.items.length - 1) * smooth(75, transitions)
+  return Math.ceil(
+    smooth(
+      seconds,
+      elapsed.filter((t) => t >= 0.5 * seconds && t <= seconds * 1.7),
+    ) / 60,
+  )
+}
+// Cache estimates on the actual plan shared with the background scheduler.
+export function refreshEstimates(d: Data, from = monday(today())) {
+  const plans = new Set([
+    ...Object.values(d.templates),
+    ...Object.entries(d.weeks)
+      .filter(([w]) => w >= from)
+      .flatMap(([, w]) => w.days),
+  ])
+  const memo = new Map<string, number>()
+  for (const p of plans)
+    if (p) {
+      if (p.minutes) {
+        delete p.estimate
+        continue
+      }
+      const key = JSON.stringify(p.items.map((x) => [x.id, x.sets, x.rest]))
+      const value = memo.get(key) ?? duration(p, d)
+      memo.set(key, value)
+      p.estimate = value
+    }
+}
 export const starters = [
   ['Full body', 'goblet-squat', 'chest-press', 'seated-cable-row', 'seated-leg-curl', 'dead-bug'],
   ['Borst & triceps', 'bankdrukken', 'incline-dumbbell-press', 'cable-fly', 'triceps-pushdown'],
@@ -197,7 +264,8 @@ export function generate(d: Data, week: string): Week {
 }
 export function ready(d: Data, w: string, refresh = false) {
   for (const key of unique([w, add(w, 7), ...Object.keys(d.weeks).filter((k) => refresh && k > w)]).sort())
-    if (!d.weeks[key] || (refresh && !d.weeks[key].manual)) d.weeks[key] = generate(d, key)
+    if (!d.weeks[key] || (d.weeks[key].seed && !d.weeks[key].manual) || (refresh && !d.weeks[key].manual))
+      d.weeks[key] = generate(d, key)
 }
 export function forDay(d: Data, day: string) {
   const w = d.weeks[monday(day)]
@@ -291,7 +359,7 @@ export function begin(p: Plan, d: Data, day: string, planned: boolean): Session 
     until: 0,
     pending: null,
     name: p.name,
-    expected: duration(p),
+    expected: duration(p, d),
     items: p.items.map((i) => liveItem(i, d)),
   }
 }
