@@ -304,6 +304,20 @@ test('privacy, weekday window and school finish', () => {
     new Date('2027-01-03T11:00Z'),
   )
   assert.equal(r.added[0].title, 'Gym')
+  assert.equal(r.added[0].calendar, 'sport')
+  const calendars = [
+    { id: 'sport', title: 'Sport', color: '#223344', visible: false, icon: 'work', background: '#22334424' },
+  ]
+  const named = proposal(
+    { events, calendars, tasks: [], preferences: {} },
+    d,
+    w,
+    { ...s, calendarTitle: 'training' },
+    new Date('2027-01-03T11:00Z'),
+  )
+  assert.equal(named.added[0].title, d.templates[0].name)
+  assert.deepEqual(named.next.calendars, calendars)
+  assert.equal(named.added[0].note, undefined)
   assert.equal(r.added[0].start, '16:55')
   assert.equal(r.added[0].note, undefined)
   assert.equal(slot(events, w, 120, s), undefined)

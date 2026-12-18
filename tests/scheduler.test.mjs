@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { fixture, user, other } from './fixture.mjs'
@@ -49,12 +50,12 @@ test('isolated PostgreSQL: private scheduler, revisions, availability, account i
     assert.deepEqual(e, {
       id: e.id,
       title: 'Gym',
-      calendar: 'morwin-gym',
+      calendar: 'sport',
       start: '16:00',
       end: '17:20',
       day: manual.day,
     })
-    assert.equal(saved.data.calendars[0].color, '#dc2626')
+    assert.equal(saved.data.calendars[0].color, '#3e9d22')
     await plan()
     assert.deepEqual(await read(), saved)
     await save([manual, e])
@@ -130,6 +131,73 @@ test('isolated PostgreSQL: private scheduler, revisions, availability, account i
       ).n,
       2,
     )
+  } finally {
+    await db.close()
+  }
+})
+
+test('upgrade preserves each account’s Sport style and migrates legacy blocks in place, with opt-in titles', async () => {
+  const db = await fixture(true)
+  try {
+    const get = async (id) =>
+      (await db.query('select data,revision from workspaces where user_id=$1', [id])).rows[0]
+    const plan = async (id) => await db.query("select gym_internal.plan($1,'2027-01-04 10:00+01')", [id])
+    const p = { ...starter(1, defaults), name: 'Benen & biceps', minutes: 60 }
+    const manual = {
+      title: 'Gym',
+      calendar: 'sport',
+      id: 'manual',
+      day: '2027-01-04',
+      start: '08:15',
+      end: '09:15',
+    }
+    await db.exec('insert into gym_profiles(user_id) select id from auth.users')
+    const old = {}
+    for (const id of [user, other]) {
+      const sport = {
+        id: 'sport',
+        title: 'Sport',
+        icon: id === user ? 'heart' : 'work',
+        visible: id === user,
+        color: id === user ? '#889900' : '#332211',
+        background: '#eeeeee',
+      }
+      await db.query('update workspaces set data=$1 where user_id=$2', [
+        { events: [manual], calendars: [sport], tasks: [], preferences: {} },
+        id,
+      ])
+      await db.query("insert into gym_settings(user_id,id,data) values($1,'me',$2)", [
+        id,
+        { ...defaults, auto: true, calendar: true, calendarTitle: id === user ? 'training' : 'gym' },
+      ])
+      await db.query("insert into gym_weeks(user_id,id,data) values($1,'2027-01-04',$2)", [
+        id,
+        { manual: true, pause: false, days: [p, null, null, null, null, null, null] },
+      ])
+      await plan(id)
+      old[id] = await get(id)
+      assert.equal(old[id].data.events[1].calendar, 'morwin-gym')
+    }
+    await db.exec(
+      await readFile(
+        new URL('../supabase/migrations/20261218211000_gym_sport_titles.sql', import.meta.url),
+        'utf8',
+      ),
+    )
+    for (const id of [user, other]) {
+      await plan(id)
+      const saved = await get(id)
+      assert.deepEqual(saved.data.events, [
+        manual,
+        { ...old[id].data.events[1], calendar: 'sport', title: id === user ? p.name : 'Gym' },
+      ])
+      assert.deepEqual(saved.data.calendars, old[id].data.calendars)
+      await plan(id)
+      assert.deepEqual(await get(id), saved)
+    }
+    await db.query("update gym_settings set data=data-'calendarTitle' where user_id=$1", [user])
+    await plan(user)
+    assert.equal((await get(user)).data.events[1].title, 'Gym')
   } finally {
     await db.close()
   }

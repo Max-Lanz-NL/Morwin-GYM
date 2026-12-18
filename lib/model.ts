@@ -33,6 +33,7 @@ export const defaults = {
   wake: true,
   auto: false,
   calendar: false,
+  calendarTitle: 'gym' as 'gym' | 'training',
   windows: {} as Record<string, { from: string; until: string; school: boolean }>,
   from: '16:00',
   until: '22:00',

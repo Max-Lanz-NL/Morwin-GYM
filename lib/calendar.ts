@@ -60,7 +60,11 @@ export function proposal(data: Workspace, d: Data, w: string, s: Settings, now =
     if (!p || day < today(now)) continue
     const id = 'morwin-gym-' + day,
       existing = data.events.find(
-        (x) => x.id === id || (x.day === day && x.calendar === 'morwin-gym' && x.id.startsWith('mg-auto-')),
+        (x) =>
+          x.id === id ||
+          (x.day === day &&
+            (x.calendar === 'sport' || x.calendar === 'morwin-gym') &&
+            x.id.startsWith('mg-auto-')),
       )
     const len = duration(p, d)
     if (existing) {
@@ -90,23 +94,22 @@ export function proposal(data: Workspace, d: Data, w: string, s: Settings, now =
     const event = {
       day,
       id,
-      title: 'Gym',
+      title: s.calendarTitle === 'training' && p.name.trim() ? p.name.trim() : 'Gym',
       start: t.start,
       end: t.end,
-      calendar: 'morwin-gym',
+      calendar: 'sport',
     }
     lines[day] = t.start + '–' + t.end + ' · trainen vanaf ' + t.train
     added.push(event)
     next.events.push(event)
   }
-  if (added.length && !next.calendars.some((c) => c.id === 'morwin-gym'))
+  if (added.length && !next.calendars.some((c) => c.id === 'sport'))
     next.calendars.push({
-      id: 'morwin-gym',
-      title: 'Gym',
-      icon: 'sport',
+      id: 'sport',
+      title: 'Sport',
       visible: true,
-      color: '#DC2626',
-      background: '#fee2e2',
+      color: '#3e9d22',
+      background: '#e6f8df',
     })
   return { next, lines, added }
 }

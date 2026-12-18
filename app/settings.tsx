@@ -219,10 +219,28 @@ export function SettingsPage() {
               {toggle('auto', 'Automatisch inplannen')}
               <p>
                 {s.auto
-                  ? 'Gym zoekt ook als de apps gesloten zijn een vrij blok. Calendar ziet alleen Gym en de tijden.'
+                  ? 'Gym zoekt ook als de apps gesloten zijn een vrij blok.'
                   : 'Bevestig vrije momenten via Planning.'}{' '}
-                Beheer automatische blokken in Gym.
+                De opmaak volgt je agenda Sport.
               </p>
+              <label>
+                Titel in Calendar
+                <select
+                  value={s.calendarTitle}
+                  onChange={(e) =>
+                    patch({ calendarTitle: e.target.value === 'training' ? 'training' : 'gym' })
+                  }
+                >
+                  <option value="gym">Gym</option>
+                  <option value="training">Naam van de training</option>
+                </select>
+              </label>
+              <small>
+                {s.calendarTitle === 'training'
+                  ? 'Bijvoorbeeld Benen & biceps. Alleen de naam en de tijden zijn zichtbaar.'
+                  : 'Alleen Gym en de tijden zijn zichtbaar.'}{' '}
+                De keuze geldt voor toekomstige automatische blokken en nieuwe handmatige boekingen.
+              </small>
             </>
           )}
           <div className="fields">
