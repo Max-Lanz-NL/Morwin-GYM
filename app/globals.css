@@ -1327,3 +1327,194 @@ dialog::backdrop {
     margin-inline: 2px;
   }
 }
+
+.calendarStatus {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-radius: 16px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+.calendarStatus small {
+  display: block;
+  margin-top: 3px;
+}
+.dayWindow {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.dayWindow .fields {
+  margin-block: 12px;
+}
+.timeWindows summary {
+  padding-block: 10px;
+}
+@media (max-width: 580px) {
+  .calendarStatus {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .live > .row .icon {
+    min-height: 48px;
+    min-width: 48px;
+  }
+  .live .actions {
+    position: sticky;
+    bottom: 0;
+    padding: 8px 0 env(safe-area-inset-bottom);
+    background: var(--bg);
+  }
+  .loadField input {
+    min-height: 62px;
+  }
+  input[type='time'] {
+    min-width: 0;
+    width: 100%;
+    -webkit-appearance: none;
+  }
+  .timeWindows .fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.weekEditor {
+  display: none;
+}
+@media (min-width: 1120px) {
+  main.wide:has(.weekEditor) {
+    max-width: 1512px;
+    width: calc(100% - 54px);
+  }
+  .weekEditor {
+    display: grid;
+    gap: 14px;
+    min-width: 0;
+  }
+  .weekEditor + .planner {
+    grid-template-columns: 1fr;
+  }
+  .weekEditor + .planner > .roster {
+    display: none;
+  }
+  .boardBar,
+  .boardActions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    justify-content: space-between;
+  }
+  .boardBar select {
+    width: auto;
+    min-width: 185px;
+  }
+  .boardBar button[aria-pressed='true'] {
+    color: var(--accent);
+    background: var(--rose);
+    border-color: var(--accent);
+  }
+  .dayGrid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: clamp(6px, 0.65vw, 12px);
+    align-items: stretch;
+  }
+  .boardDay {
+    min-width: 0;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    overflow-wrap: anywhere;
+  }
+  .boardDay[data-active='true'] {
+    border-color: var(--accent);
+  }
+  .boardDay[data-over='true'],
+  .chipMove[data-over='true'] {
+    outline: 2px dashed var(--accent);
+  }
+  .chooseDay {
+    border-radius: 10px;
+    justify-content: space-between;
+    padding: 0 10px;
+    font-weight: 650;
+    min-height: 38px;
+    background: var(--soft);
+  }
+  .chooseDay[aria-pressed='true'] {
+    color: white;
+    background: var(--red);
+  }
+  .boardTitle {
+    cursor: grab;
+    justify-content: flex-start;
+    gap: 2px;
+    text-align: left;
+    font-size: 0.88rem;
+    font-weight: 730;
+    line-height: 1.2;
+  }
+  .boardTitle svg {
+    flex: none;
+    color: var(--muted);
+  }
+  .boardDay > small {
+    font-size: 0.77rem;
+    line-height: 1.35;
+    padding: 0 4px;
+  }
+  .boardDay > .offDay {
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    margin: 32px 0;
+  }
+  .chipMove {
+    cursor: grab;
+    display: block;
+    text-align: left;
+    padding: 10px 8px;
+    min-width: 0;
+    font-size: 0.81rem;
+    background: var(--soft);
+    border-radius: 10px;
+    line-height: 1.28;
+  }
+  .chipMove:active,
+  .boardTitle:active {
+    cursor: grabbing;
+  }
+  .chipMove small {
+    display: block;
+    font-size: 0.74rem;
+    line-height: 1.3;
+    margin-top: 5px;
+  }
+  .chipMove:hover,
+  .boardActions button:hover {
+    background: var(--rose);
+    color: var(--accent);
+  }
+  .boardActions {
+    gap: 0;
+    justify-content: center;
+  }
+  .boardActions button {
+    min-height: 36px;
+    width: 33%;
+    border-radius: 9px;
+    color: var(--muted);
+  }
+  .boardActions button:first-child {
+    color: var(--accent);
+  }
+  .boardDay .booking {
+    margin-top: auto;
+  }
+}

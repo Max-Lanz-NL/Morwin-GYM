@@ -35,12 +35,12 @@ import {
 } from '../lib/model'
 import { useGym, download } from './store'
 import { Context, Dialog } from './ui'
-import { Home, Training, Planning, calendarWeek } from './planning'
+import { Home, Training, Planning } from './planning'
 import { Library } from './library'
 import { Progress, Summary, Goals, Advice } from './progress'
 import { Live } from './live'
 import { Account, SettingsPage, Coach } from './settings'
-import { minutes, time } from '../lib/calendar'
+import { useCalendar } from './calendar-sync'
 const main = [
   ['Home', House],
   ['Training', Dumbbell],
@@ -96,8 +96,7 @@ function Gym({ id, account }: { id: string; account: string }) {
     [param, pass] = useState(''),
     [modal, show] = useState(''),
     [msg, message] = useState(''),
-    [candidate, review] = useState<{ p: Plan; planned: boolean }>(),
-    [bookings, book] = useState<Record<string, string>>({})
+    [candidate, review] = useState<{ p: Plan; planned: boolean }>()
   const timer = useRef(0),
     w = monday(day),
     s = data ? prefs(data) : null,
@@ -156,67 +155,25 @@ function Gym({ id, account }: { id: string; account: string }) {
     return () => mq.removeEventListener('change', render)
   }, [s?.theme])
   useEffect(() => {
-    if (data && !conflict && (!data.weeks[w] || !data.weeks[add(w, 7)])) edit((d) => ready(d, w))
-  }, [w, !!data, conflict, !!data?.weeks[w], !!data?.weeks[add(w, 7)]])
-  const calendarKey = JSON.stringify([
-    data?.weeks[w],
-    data?.weeks[add(w, 7)],
-    s?.calendar,
-    s?.auto,
-    s?.from,
-    s?.until,
-    s?.there,
-    s?.before,
-    s?.after,
-    s?.back,
-  ])
-  useEffect(() => {
     if (
-      !data ||
-      !s ||
-      !s.calendar ||
-      guest ||
-      status !== 'Gesynchroniseerd' ||
-      page !== 'Home' ||
-      !data.weeks[w] ||
-      conflict
-    ) {
-      if (!s?.calendar) book({})
-      return
-    }
-    let stop = false
-    const refresh = async () => {
-      try {
-        const times: Record<string, string> = {}
-        for (const k of [w, add(w, 7)]) {
-          if (stop) return
-          if ((await cloud?.auth.getSession())?.data.session?.user.id !== id || stop) return
-          const r = await calendarWeek(data, k, s.auto)
-          for (const e of r.next.events)
-            if (e.id.startsWith('morwin-gym-') && (s.auto || !r.added.includes(e)))
-              times[e.day] =
-                'Trainen om ' +
-                time(minutes(e.start) + s.there + s.before) +
-                ' · blok ' +
-                e.start +
-                '–' +
-                e.end
-          if (s.auto && !stop)
-            for (const [date, line] of Object.entries(r.lines))
-              if (line.startsWith('Geen')) times[date] = line
-          if (!s.auto) break
-        }
-        if (!stop) book(times)
-      } catch (e) {
-        if (!stop) notify((e as Error).message)
-      }
-    }
-    const tid = setTimeout(refresh, 500)
-    return () => {
-      clearTimeout(tid)
-      stop = true
-    }
-  }, [calendarKey, status, page, day, conflict])
+      data &&
+      (guest || store.revision !== undefined || data.settings.me) &&
+      !conflict &&
+      (!data.weeks[w] || !data.weeks[add(w, 7)] || data.weeks[w]?.seed || data.weeks[add(w, 7)]?.seed)
+    )
+      edit((d) => ready(d, w))
+  }, [
+    w,
+    !!data,
+    guest,
+    store.revision !== undefined,
+    conflict,
+    !!data?.weeks[w],
+    !!data?.weeks[add(w, 7)],
+    data?.weeks[w]?.seed,
+    data?.weeks[add(w, 7)]?.seed,
+  ])
+  const calendar = useCalendar(id, s, status, store.revision, conflict, day, store.sync)
   const reminders: string[] = []
   if (data && s) {
     const plan = forDay(data, day)
@@ -260,7 +217,7 @@ function Gym({ id, account }: { id: string; account: string }) {
       </button>
     ))
   return (
-    <Context.Provider value={{ ...store, data, go, account, start, day, w, s, notify, bookings }}>
+    <Context.Provider value={{ ...store, data, go, account, start, day, w, s, notify, ...calendar }}>
       {page === 'Live' && t ? (
         <Live session={t} leave={() => go('Home')} summary={(id) => go('Samenvatting', id)} />
       ) : (

@@ -1,5 +1,8 @@
+import { Board } from './board'
+import { CalendarStatus } from './calendar-sync'
 import { DemoButton } from './exercise-demo'
-import { useEffect, useState } from 'react'
+import { equal } from '../lib/merge'
+import { useEffect, useState, useRef } from 'react'
 import {
   ArrowRight,
   CalendarCheck,
@@ -70,7 +73,7 @@ export function Variation() {
   )
 }
 export function Home() {
-  const { data, s, go, day, w, start, bookings } = useApp()
+  const { data, s, go, day, w, start, bookings, calendarStatus } = useApp()
   const [chosen, select] = useState(day),
     [picker, pick] = useState<Plan>()
   const t = active(data),
@@ -110,7 +113,7 @@ export function Home() {
           ) : p ? (
             <>
               <PlanInfo p={p} />
-              {bookings[chosen] && <small>{bookings[chosen]}</small>}
+              {(bookings[chosen] || calendarStatus) && <small>{bookings[chosen] || calendarStatus}</small>}
             </>
           ) : (
             <p>
@@ -332,7 +335,8 @@ export async function calendarWeek(
   return { ...plan, revision: r.data.revision }
 }
 export function Planning({ initial }: { initial: string }) {
-  const { data, s, day, w, go, edit, notify, guest, bookings } = useApp()
+  const { data, s, day, w, go, edit, notify, guest, bookings, calendarStatus, retryCalendar, status } =
+    useApp()
   const [k, choose] = useState(initial || day),
     [draft, set] = useState<Plan>(),
     [mode, scope] = useState(true),
@@ -345,6 +349,12 @@ export function Planning({ initial }: { initial: string }) {
     selected = data.weeks[week] || generate(data, week),
     p = selected.days[i],
     later = week >= w
+  const source = useRef<{ date: string; plan: Plan | null; template?: Plan } | undefined>(undefined)
+  useEffect(() => {
+    if (!draft) source.current = undefined
+    else if (!source.current || source.current.date !== k)
+      source.current = { date: k, plan: p, template: data.templates[i] }
+  }, [!!draft, k])
   function select(v: string) {
     choose(v)
     set(undefined)
@@ -357,6 +367,17 @@ export function Planning({ initial }: { initial: string }) {
     if (x) set({ ...(p || blank()), items: [...(p?.items || []), makeItem(x, s)] })
   }, [])
   function save(value: Plan | null) {
+    if (
+      source.current &&
+      (!equal(source.current.plan, p) || (mode && !equal(source.current.template, data.templates[i])))
+    ) {
+      if (
+        !confirm(
+          'Dit schema is intussen op een ander apparaat gewijzigd. Wil je jouw bewerking toch opslaan?',
+        )
+      )
+        return
+    }
     edit((d) => {
       if (mode) {
         if (value) d.templates[i] = value
@@ -378,10 +399,12 @@ export function Planning({ initial }: { initial: string }) {
   async function find(commit = false) {
     wait(true)
     try {
+      if (status !== 'Gesynchroniseerd') throw Error('Synchroniseer eerst je trainingen.')
       const r = await calendarWeek(data, week, commit, commit ? proposal : undefined)
       if (commit) {
         display(undefined)
         notify(r.added.length + ' trainingen ingepland')
+        retryCalendar()
         go('Home')
       } else display(r)
     } catch (e) {
@@ -400,6 +423,10 @@ export function Planning({ initial }: { initial: string }) {
         </button>
       </div>
       <WeekNav week={week} on={(v) => select(add(v, i))} />
+      <CalendarStatus />
+      {later && !draft && !selected.pause && (
+        <Board key={week} week={week} selected={selected} focus={i} select={(n) => select(add(week, n))} />
+      )}
       <div className="planner">
         <div className="panel roster">
           {days.map((name, n) => {
@@ -422,7 +449,7 @@ export function Planning({ initial }: { initial: string }) {
                 className="icon"
                 aria-label="Dag bewerken"
                 onClick={() => {
-                  scope(week === w)
+                  scope(week === w && !selected.manual)
                   set(structuredClone(p || blank()))
                 }}
               >
@@ -441,7 +468,8 @@ export function Planning({ initial }: { initial: string }) {
               </label>
               <Editor plan={draft} set={set} />
               <small>
-                {duration(draft)} min training · {duration(draft) + overhead(s)} min met reis en omkleden
+                {duration(draft, data)} min training · {duration(draft, data) + overhead(s)} min met reis en
+                omkleden
               </small>
               <button
                 className="primary"
@@ -473,10 +501,10 @@ export function Planning({ initial }: { initial: string }) {
                 </div>
               ))}
               <small>
-                {s.there} min heen · {s.before} min omkleden · {duration(p)} min trainen · {s.after} min
+                {s.there} min heen · {s.before} min omkleden · {duration(p, data)} min trainen · {s.after} min
                 omkleden · {s.back} min terug
               </small>
-              {bookings[k] && <b>{bookings[k]}</b>}
+              {(bookings[k] || calendarStatus) && <b>{bookings[k] || calendarStatus}</b>}
               <Start p={p} planned={k === day} label={k === day ? 'Start training' : 'Start als extra'} />
             </>
           ) : (
@@ -487,7 +515,7 @@ export function Planning({ initial }: { initial: string }) {
                   <button
                     className="primary"
                     onClick={() => {
-                      scope(week === w)
+                      scope(week === w && !selected.manual)
                       set(blank())
                     }}
                   >
@@ -499,7 +527,7 @@ export function Planning({ initial }: { initial: string }) {
                     <select
                       value=""
                       onChange={(e) => {
-                        scope(week === w)
+                        scope(week === w && !selected.manual)
                         set(
                           e.target.value.startsWith('s:')
                             ? starter(+e.target.value.slice(2), s)
@@ -557,18 +585,20 @@ export function Planning({ initial }: { initial: string }) {
                 Herstel vast rooster
               </button>
             )}
-            <button
-              disabled={busy}
-              className="secondary"
-              onClick={() => (guest || !s.calendar ? go('Instellingen') : void find())}
-            >
-              <CalendarCheck />
-              {busy
-                ? 'Even geduld…'
-                : guest || !s.calendar
-                  ? 'Koppel Morwin Calendar'
-                  : 'Zoek vrije momenten'}
-            </button>
+            {(!s.auto || !s.calendar || guest) && (
+              <button
+                disabled={busy}
+                className="secondary"
+                onClick={() => (guest || !s.calendar ? go('Instellingen') : void find())}
+              >
+                <CalendarCheck />
+                {busy
+                  ? 'Even geduld…'
+                  : guest || !s.calendar
+                    ? 'Koppel Morwin Calendar'
+                    : 'Zoek vrije momenten'}
+              </button>
+            )}
           </div>
         </>
       )}

@@ -12,6 +12,9 @@ export type App = ReturnType<typeof useGym> & {
   account: string
   notify: (msg: string) => void
   bookings: Record<string, string>
+  calendarStatus: string
+  lastCalendar: string
+  retryCalendar: () => void
 }
 export const Context = createContext<App>(null!)
 export const useApp = () => useContext(Context)
@@ -156,6 +159,7 @@ export function WeekStrip({
   )
 }
 export function PlanRow({ p, click, extra }: { p: Plan; click: () => void; extra?: ReactNode }) {
+  const { data } = useApp()
   return (
     <button className="planRow row" onClick={click}>
       <span className="tile">
@@ -164,7 +168,7 @@ export function PlanRow({ p, click, extra }: { p: Plan; click: () => void; extra
       <span className="grow">
         <b>{p.name}</b>
         <small>
-          {p.items.length} oefeningen · {duration(p)} min
+          {p.items.length} oefeningen · {duration(p, data)} min
         </small>
       </span>
       {extra || <ChevronRight />}
@@ -172,13 +176,14 @@ export function PlanRow({ p, click, extra }: { p: Plan; click: () => void; extra
   )
 }
 export function PlanInfo({ p }: { p: Plan }) {
+  const { data } = useApp()
   return (
     <>
       <p>{muscles(p).join(' · ')}</p>
       <div className="inline meta">
         <Dumbbell size={17} />
         {p.items.length} oefeningen <Clock3 size={17} />
-        {duration(p)} min
+        {duration(p, data)} min
       </div>
     </>
   )

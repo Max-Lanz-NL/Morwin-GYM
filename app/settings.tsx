@@ -1,3 +1,5 @@
+import { CalendarStatus } from './calendar-sync'
+import { days as weekdays } from '../lib/model'
 import { useEffect, useState } from 'react'
 import { ChevronRight, Download, RefreshCw, LogOut, Send } from 'lucide-react'
 import { currentDevice, subscribe, unsubscribe } from '../lib/push'
@@ -214,12 +216,12 @@ export function SettingsPage() {
           {toggle('calendar', 'Beschikbaarheid gebruiken')}
           {s.calendar && (
             <>
-              {toggle('auto', 'Automatisch inplannen bij openen')}
+              {toggle('auto', 'Automatisch inplannen')}
               <p>
                 {s.auto
-                  ? 'Vrije momenten in deze en volgende week worden na synchronisatie direct toegevoegd.'
+                  ? 'Gym zoekt ook als de apps gesloten zijn een vrij blok. Calendar ziet alleen Gym en de tijden.'
                   : 'Bevestig vrije momenten via Planning.'}{' '}
-                Bestaande blokken pas je aan in Calendar.
+                Beheer automatische blokken in Gym.
               </p>
             </>
           )}
@@ -255,6 +257,62 @@ export function SettingsPage() {
               <Num key={k} title={t + ' (min)'} value={s[k]} max={180} on={(v) => patch({ [k]: v })} />
             ))}
           </div>
+          <details className="timeWindows">
+            <summary>Voorkeuren per weekdag</summary>
+            <p>
+              De tijden gelden voor het hele blok. Kies bijvoorbeeld als eindtijd 18.00 uur om voor het eten
+              terug te zijn.
+            </p>
+            {weekdays.map((day, i) => {
+              const win = s.windows?.[i]
+              const update = (v: Partial<NonNullable<typeof win>> | null) => {
+                const windows = { ...s.windows }
+                if (!v) delete windows[i]
+                else windows[i] = { ...(win || { from: s.from, until: s.until, school: false }), ...v }
+                patch({ windows })
+              }
+              return (
+                <div className="dayWindow" key={day}>
+                  <Toggle
+                    title={day + (win ? '' : ' · standaard')}
+                    value={!!win}
+                    on={(v) => update(v ? {} : null)}
+                  />
+                  {win && (
+                    <>
+                      <div className="fields">
+                        <label>
+                          Vanaf
+                          <input
+                            aria-label={day + ' vanaf'}
+                            type="time"
+                            value={win.from}
+                            onChange={(e) => e.target.value && update({ from: e.target.value })}
+                          />
+                        </label>
+                        <label>
+                          Tot
+                          <input
+                            aria-label={day + ' tot'}
+                            type="time"
+                            value={win.until}
+                            onChange={(e) => e.target.value && update({ until: e.target.value })}
+                          />
+                        </label>
+                      </div>
+                      <Toggle
+                        title="Na de laatste les"
+                        value={win.school}
+                        on={(school) => update({ school })}
+                      />
+                      {win.from >= win.until && <b>Kies een latere eindtijd.</b>}
+                    </>
+                  )}
+                </div>
+              )
+            })}
+          </details>
+          <CalendarStatus />
           <small>Europe/Amsterdam · {overhead(s)} minuten extra per training</small>
           {s.from >= s.until && <b>Kies een eindtijd na de starttijd.</b>}
           <button className="secondary" onClick={() => go('Planning')}>
