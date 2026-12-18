@@ -50,11 +50,13 @@ export function createPlayer(canvas: HTMLCanvasElement, item: Exercise) {
   const base = samples[0]
   let yaw = base.yaw
   const fit = () => {
+    if (!canvas.clientWidth || !canvas.clientHeight) return
     const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight) || 1.4
     const w = Math.min(1100, Math.round(canvas.clientWidth * Math.min(devicePixelRatio, 2)))
     const h = Math.round(w / aspect)
-    if (renderer) renderer.setSize(w, h, false)
-    else {
+    if (renderer) {
+      if (canvas.width !== w || canvas.height !== h) renderer.setSize(w, h, false)
+    } else {
       canvas.width = w
       canvas.height = h
     }
@@ -74,7 +76,7 @@ export function createPlayer(canvas: HTMLCanvasElement, item: Exercise) {
     for (const sample of samples)
       for (const part of sample.parts)
         for (const point of [part.a, part.b]) {
-          const p = point.clone().applyMatrix4(camera.matrixWorldInverse)
+          const p = pivot.copy(point).applyMatrix4(camera.matrixWorldInverse)
           const pad = Math.max(part.r, part.w)
           l = Math.min(l, p.x - pad)
           r = Math.max(r, p.x + pad)
@@ -112,8 +114,8 @@ export function createPlayer(canvas: HTMLCanvasElement, item: Exercise) {
     renderer.shadowMap.enabled = true
     renderer.shadowMap.type = PCFShadowMap
   }
-  function render(phase: number, side = false) {
-    const frame = pose(item, phase, side)
+  function render(phase: number, side = false, highlight = true) {
+    const frame = pose(item, phase, side, highlight)
     if (fallback) {
       drawFlat(frame, fallback)
       return

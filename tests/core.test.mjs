@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { catalog, alternatives } from '../lib/catalog.ts'
+import { targets, muscles, primaryColor, helperColor, searchTerms } from '../lib/muscles.ts'
+import { catalog, alternatives, equipment } from '../lib/catalog.ts'
 import {
   begin,
   needsWeight,
@@ -11,6 +12,8 @@ import {
   empty,
   defaults,
   starter,
+  starters,
+  homeStarter,
   register,
   records,
   streak,
@@ -36,8 +39,8 @@ function seed() {
 }
 test('local catalogue has unique IDs and complete presets', () => {
   assert.equal(catalog.length, new Set(catalog.map((x) => x.id)).size)
-  assert.ok(catalog.length > 50)
-  for (let n = 0; n < 5; n++) assert.ok(duration(starter(n, defaults)) > 0)
+  assert.ok(catalog.length >= 128)
+  for (let n = 0; n < starters.length; n++) assert.ok(duration(starter(n, defaults)) > 0)
   for (const x of catalog) for (const y of alternatives(x, catalog)) assert.equal(x.group, y.group)
 })
 test('new profile has no enforced workout; generated weeks and manual edits persist', () => {
@@ -352,4 +355,74 @@ test('settings from two devices merge independent changes and pause for conflict
   assert.equal(r.conflicts.length, 0)
   c.settings.me.theme = 'Licht'
   assert.ok(reconcile(a, b, c).conflicts.length)
+})
+
+test('each movement highlights exactly its main and assisting muscle roles', () => {
+  for (const x of catalog) {
+    const set = targets(x)
+    const keys = [...set.main, ...set.assist]
+    assert.ok(set.main.length > 0 && keys.every((key) => muscles[key]), x.name)
+    assert.equal(new Set(keys).size, keys.length, x.name)
+    const colors = new Set(pose(x, 0.5).parts.map((p) => p.color))
+    assert.ok(colors.has(primaryColor), x.name)
+    assert.equal(colors.has(helperColor), set.assist.length > 0, x.name)
+  }
+  assert.ok(searchTerms(catalog.find((x) => x.id === 'kettlebell-rdl')).includes('hamstrings'))
+  assert.deepEqual(targets(catalog.find((x) => x.id === 'bankdrukken')).main, ['chest'])
+})
+test('home plans, substitutions and subsequent weeks respect available equipment', () => {
+  const home = catalog.filter((x) => x.home)
+  for (const gear of ['Lichaamsgewicht', 'Dumbbells', 'Kettlebell']) {
+    assert.ok(home.filter((x) => equipment(x) === gear).length >= 13)
+  }
+  for (const x of home) {
+    for (const y of alternatives(x, catalog)) {
+      assert.ok(y.home)
+      assert.equal(equipment(x), equipment(y))
+    }
+  }
+  assert.ok(starters.filter(homeStarter).length >= 8)
+  starters.forEach((ids, n) => {
+    if (!homeStarter(ids)) return
+    const plan = starter(n, defaults)
+    const gear = equipment(plan.items[0])
+    assert.ok(plan.items.every((x) => x.home && equipment(x) === gear))
+    assert.ok(plan.items.every((x) => x.body === !needsWeight(x)))
+    const d = seed()
+    d.templates[0] = plan
+    d.settings.me.swap = true
+    for (let i = 1; i <= 8; i++)
+      assert.ok(generate(d, add(w, 7 * i)).days[0].items.every((x) => x.home && equipment(x) === gear))
+  })
+})
+
+test('alternating demonstrations return to the same stance with adequate floor clearance', () => {
+  for (const x of catalog) {
+    const start = pose(x, 0).points
+    assert.ok(
+      pose(x, 0, true).points.every((p, i) => p.distanceTo(start[i]) < 1),
+      x.name,
+    )
+    for (const side of [true, false]) {
+      for (let n = 0; n <= 40; n++) {
+        const frame = pose(x, n / 40, side)
+        assert.ok(
+          frame.points.every((p) => p.y >= 2),
+          x.name,
+        )
+        if (x.id === 'glute-bridge-march') {
+          assert.ok(
+            [2, 6].every((j) => frame.points[j].y > frame.points[0].y),
+            x.name,
+          )
+        }
+        if (x.id === 'mountain-climber') {
+          assert.ok(
+            [2, 6].every((j) => frame.points[j].y >= 7),
+            x.name,
+          )
+        }
+      }
+    }
+  }
 })

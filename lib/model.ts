@@ -209,7 +209,58 @@ export const starters = [
   ['Rug & biceps', 'lat-pulldown', 'chest-supported-row', 'reverse-pec-deck', 'dumbbell-curl'],
   ['Benen & schouders', 'leg-press', 'seated-leg-curl', 'hip-thrust', 'shoulder-press', 'lateral-raise'],
   ['Zonder materiaal', 'split-squat', 'push-up', 'glute-bridge', 'bird-dog', 'crunch'],
+  [
+    'Thuis · Benen & billen',
+    'air-squat',
+    'reverse-lunge',
+    'single-leg-glute-bridge',
+    'fire-hydrant',
+    'calf-raise',
+  ],
+  ['Thuis · Core', 'dead-bug', 'plank-shoulder-tap', 'heel-slides', 'bird-dog', 'reverse-crunch'],
+  [
+    'Thuis · Bovenlichaam',
+    'knie-push-up',
+    'prone-y-raise',
+    'smalle-push-up',
+    'reverse-snow-angel',
+    'arm-reach',
+  ],
+  [
+    'Thuis · Dumbbells',
+    'goblet-squat',
+    'dumbbell-floor-press',
+    'bent-over-dumbbell-row',
+    'dumbbell-rdl',
+    'standing-dumbbell-press',
+  ],
+  [
+    'Thuis · Benen & biceps',
+    'dumbbell-squat',
+    'hammer-curl',
+    'dumbbell-reverse-lunge',
+    'alternating-dumbbell-curl',
+    'dumbbell-glute-bridge',
+  ],
+  [
+    'Thuis · Kettlebell full body',
+    'kettlebell-goblet-squat',
+    'kettlebell-floor-press',
+    'kettlebell-row',
+    'kettlebell-rdl',
+    'suitcase-march',
+  ],
+  [
+    'Thuis · Kettlebell kracht',
+    'kettlebell-reverse-lunge',
+    'kettlebell-shoulder-press',
+    'kettlebell-glute-bridge',
+    'kettlebell-curl',
+    'goblet-march',
+  ],
 ]
+export const homeStarter = (ids: string[]) =>
+  ids.slice(1).every((id) => catalog.find((x) => x.id === id)?.home)
 export function starter(n: number, s: Settings): Plan {
   let [name, ...ids] = starters[n]
   return {

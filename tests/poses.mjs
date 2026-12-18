@@ -22,7 +22,7 @@ try {
       })
     if (['three.module.js', 'three.core.js'].includes(file))
       return r.fulfill({ path: 'node_modules/three/build/' + file, contentType: 'text/javascript' })
-    if (!['renderer', 'motion', 'catalog.ts', 'motion.ts'].includes(file)) return r.abort()
+    if (!['renderer', 'motion', 'catalog.ts', 'motion.ts', 'muscles.ts'].includes(file)) return r.abort()
     const src = await fs.readFile('lib/' + file.replace('.ts', '') + '.ts', 'utf8')
     return r.fulfill({ body: stripTypeScriptTypes(src), contentType: 'text/javascript' })
   })
