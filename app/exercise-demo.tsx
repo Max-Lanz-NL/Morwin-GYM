@@ -3,15 +3,20 @@ import { CirclePlay, Pause, Play, Rotate3D } from 'lucide-react'
 import { Dialog, useApp } from './ui'
 import { catalog, type Exercise } from '../lib/catalog'
 import { demoFor } from '../lib/motion'
+import { MuscleMap, MuscleLegend } from './muscle-map'
+import { targets } from '../lib/muscles'
 import { createPlayer } from '../lib/renderer'
 
 function Player({ demo }: { demo: Exercise }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const [playing, toggle] = useState(true),
     [slow, speed] = useState(false),
-    [turn, rotate] = useState(0),
+    [map, showMap] = useState(false),
     [cue, hint] = useState('')
-  const control = useRef({ playing: true, slow: false, phase: 0, side: false })
+  const control = useRef({ playing: true, slow: false, phase: 0, side: false, degrees: 0, map: false })
+  const drag = useRef<{ x: number; angle: number } | null>(null)
+  const status = useRef<HTMLSpanElement>(null)
+  const set = targets(demo)
   const slider = useRef<HTMLInputElement>(null),
     redraw = useRef(() => {})
   const player = useRef<ReturnType<typeof createPlayer> | null>(null)
@@ -28,13 +33,25 @@ function Player({ demo }: { demo: Exercise }) {
     let last = performance.now(),
       frame = 0
     function draw() {
-      stage.render(0.5 - 0.5 * Math.cos(Math.PI * 2 * settings.phase), settings.side)
+      // A brief pause at each end makes the range of motion easier to follow.
+      const distance = 1 - Math.abs(2 * settings.phase - 1)
+      const progress = Math.max(0, Math.min(1, (distance - 0.09) / 0.82))
+      stage.render(0.5 - 0.5 * Math.cos(Math.PI * progress), settings.side)
+      const label =
+        progress === 0
+          ? 'Beginhouding'
+          : progress === 1
+            ? 'Eindhouding'
+            : settings.phase < 0.5
+              ? 'Beweging'
+              : 'Terug'
+      if (status.current && status.current.textContent !== label) status.current.textContent = label
       if (slider.current) slider.current.value = String(Math.round(settings.phase * 1000))
     }
     const step = (time: number) => {
       const delta = time - last
       frame = requestAnimationFrame(step)
-      if (!settings.playing || document.hidden) {
+      if (!settings.playing || settings.map || document.hidden) {
         last = time
         return
       }
@@ -66,26 +83,56 @@ function Player({ demo }: { demo: Exercise }) {
     control.current.playing = value
     toggle(value)
   }
+  function turn(degrees: number) {
+    control.current.degrees = degrees
+    player.current?.rotate(degrees)
+    redraw.current()
+  }
+  function changeView(next: boolean) {
+    control.current.map = next
+    showMap(next)
+  }
   return (
     <div className="demo">
-      <div className="demoScene">
-        <canvas ref={ref} role="img" aria-label={'Bewegend voorbeeld van ' + demo.name} />
+      <div className="tabs demoTabs">
+        <button type="button" aria-pressed={!map} onClick={() => changeView(false)}>
+          3D-voorbeeld
+        </button>
+        <button type="button" aria-pressed={map} onClick={() => changeView(true)}>
+          Spierkaart
+        </button>
+      </div>
+      {map && <MuscleMap set={set} />}
+      <div className="demoScene" hidden={map}>
+        <canvas
+          ref={ref}
+          role="img"
+          aria-label={'Bewegend voorbeeld van ' + demo.name}
+          onPointerDown={(e) => {
+            if (!e.isPrimary || e.button !== 0) return
+            drag.current = { x: e.clientX, angle: control.current.degrees }
+            e.currentTarget.setPointerCapture(e.pointerId)
+          }}
+          onPointerMove={(e) => {
+            if (!drag.current || !e.isPrimary) return
+            turn(drag.current.angle + (drag.current.x - e.clientX) * 0.85)
+          }}
+          onLostPointerCapture={() => {
+            drag.current = null
+          }}
+        />
+        <span className="phaseLabel" ref={status} />
         <button
           type="button"
           className="icon angle"
           title="Draai het voorbeeld"
           aria-label="Andere kijkhoek"
-          onClick={() => {
-            const n = (turn + 1) % 4
-            rotate(n)
-            player.current?.rotate([0, 55, -45, 150][n])
-            redraw.current()
-          }}
+          onClick={() => turn(control.current.degrees + 90)}
         >
           <Rotate3D />
         </button>
       </div>
-      <div className="demoControls">
+      <div className="demoControls" hidden={map}>
         <button
           type="button"
           className="icon"
@@ -119,7 +166,8 @@ function Player({ demo }: { demo: Exercise }) {
           {slow ? '0,5×' : '1×'}
         </button>
       </div>
-      <b>{cue}</b>
+      <MuscleLegend set={set} />
+      {!map && <b>{cue}</b>}
     </div>
   )
 }

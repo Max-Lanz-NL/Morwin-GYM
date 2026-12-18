@@ -1,23 +1,37 @@
 import { DemoButton, DemoSelect } from './exercise-demo'
 import { useState } from 'react'
 import { Heart, Plus, ChevronDown, ChevronUp, Trash2, Lock, LockOpen, Search } from 'lucide-react'
-import { groups, alternatives, type Exercise } from '../lib/catalog'
+import { MuscleLegend } from './muscle-map'
+import { targets, searchTerms } from '../lib/muscles'
+import { demoFor } from '../lib/motion'
+import { groups, alternatives, equipment, type Exercise } from '../lib/catalog'
 import { uid, kg, stored, list, makeItem, mass, type Item, type Plan } from '../lib/model'
 import { useApp, Num, Dialog, Toggle } from './ui'
 export function Library({ pick }: { pick?: (x: Item) => void }) {
   const { data, s, edit, go } = useApp()
   const [q, query] = useState(''),
     [group, filter] = useState(''),
+    [home, atHome] = useState(false),
+    [gear, chooseGear] = useState(''),
     [fav, favorite] = useState(false),
     [own, custom] = useState<Exercise>(),
     [view, open] = useState<Exercise>()
   const all = list(data)
-  const items = all.filter(
+  const preview = view && demoFor(view)
+  const pool = home ? all.filter((x) => x.home) : all
+  const materials = [...new Set(pool.map(equipment))].sort((a, b) => a.localeCompare(b, 'nl'))
+  const words = q.trim().toLowerCase().replaceAll('-', ' ').split(/\s+/)
+  const items = pool.filter(
     (x) =>
       (!group || x.group === group) &&
       (!fav || s.favorites.includes(x.id)) &&
-      (x.name + ' ' + x.gear + ' ' + x.group).toLowerCase().includes(q.toLowerCase()),
+      (!gear || equipment(x) === gear) &&
+      (!q.trim() || words.every((word) => searchTerms(x).includes(word))),
   )
+  function changePlace(next: boolean) {
+    atHome(next)
+    if (next && !all.some((x) => x.home && equipment(x) === gear)) chooseGear('')
+  }
   function heart(id: string) {
     edit((d) => {
       d.settings.me = {
@@ -28,11 +42,19 @@ export function Library({ pick }: { pick?: (x: Item) => void }) {
   }
   return (
     <div className="stack">
+      <div className="tabs libraryPlace">
+        <button type="button" aria-pressed={!home} onClick={() => changePlace(false)}>
+          Alle oefeningen
+        </button>
+        <button type="button" aria-pressed={home} onClick={() => changePlace(true)}>
+          Thuis
+        </button>
+      </div>
       <div className="inline">
         <div className="search grow">
           <Search />
           <input
-            placeholder="Zoek een oefening of apparaat"
+            placeholder="Zoek op naam of spier"
             aria-label="Zoeken"
             value={q}
             onChange={(e) => query(e.target.value)}
@@ -47,13 +69,25 @@ export function Library({ pick }: { pick?: (x: Item) => void }) {
           <Heart fill={fav ? 'currentColor' : 'none'} />
         </button>
       </div>
-      <div className="row">
+      <div className="libraryFilters">
         <select aria-label="Spiergroep" value={group} onChange={(e) => filter(e.target.value)}>
           <option value="">Alle spiergroepen</option>
           {groups.map((g) => (
             <option key={g}>{g}</option>
           ))}
         </select>
+        <select aria-label="Materiaal" value={gear} onChange={(e) => chooseGear(e.target.value)}>
+          <option value="">Alle materialen</option>
+          {materials.map((name) => (
+            <option key={name}>{name}</option>
+          ))}
+        </select>
+      </div>
+      <div className="row libraryCount">
+        <small aria-live="polite">
+          {items.length} {items.length === 1 ? 'oefening' : 'oefeningen'}
+          {home ? ' voor thuis' : ''}
+        </small>
         <button
           className="secondary"
           onClick={() => {
@@ -64,8 +98,9 @@ export function Library({ pick }: { pick?: (x: Item) => void }) {
               group: group || groups[0],
               secondary: [],
               type: 'Samengesteld',
-              gear: '',
-              body: false,
+              home,
+              gear,
+              body: gear === 'Lichaamsgewicht',
               family: id,
               tip: '',
             })
@@ -75,7 +110,7 @@ export function Library({ pick }: { pick?: (x: Item) => void }) {
           Eigen oefening
         </button>
       </div>
-      <div className="panel rows">
+      <div className="panel rows exerciseRows">
         {items.map((x) => (
           <div className="row" key={x.id}>
             <button className="plain grow" onClick={() => open(x)}>
@@ -103,11 +138,27 @@ export function Library({ pick }: { pick?: (x: Item) => void }) {
             )}
           </div>
         ))}
-        {!items.length && <p>Geen oefeningen gevonden. Pas je filters aan.</p>}
+        {!items.length && (
+          <div className="stack">
+            <p>Geen oefeningen gevonden.</p>
+            <button
+              className="secondary"
+              onClick={() => {
+                query('')
+                filter('')
+                chooseGear('')
+                favorite(false)
+              }}
+            >
+              Filters wissen
+            </button>
+          </div>
+        )}
       </div>
       {view && (
         <Dialog title={view.name} close={() => open(undefined)}>
           <DemoButton exercise={view} label />
+          {preview && <MuscleLegend set={targets(preview)} />}
           <b>{[view.group, ...view.secondary].join(' · ')}</b>
           <small>
             {view.gear} · {view.type}
@@ -203,6 +254,7 @@ export function Library({ pick }: { pick?: (x: Item) => void }) {
             </select>
           </label>
           <DemoSelect value={own.demoId} choose={(demoId) => custom({ ...own, demoId })} />
+          <Toggle title="Geschikt voor thuis" value={!!own.home} on={(home) => custom({ ...own, home })} />
           <Toggle title="Lichaamsgewicht" value={own.body} on={(body) => custom({ ...own, body })} />
           <label>
             Vergelijkbaar met

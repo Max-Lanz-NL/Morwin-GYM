@@ -1518,3 +1518,153 @@ dialog::backdrop {
     margin-top: auto;
   }
 }
+
+.tabs.demoTabs,
+.tabs.libraryPlace {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  overflow: visible;
+}
+.tabs.demoTabs button,
+.tabs.libraryPlace button {
+  min-height: 40px;
+  min-width: 0;
+  white-space: normal;
+}
+.libraryFilters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.libraryFilters select {
+  width: 100%;
+  text-overflow: ellipsis;
+}
+.libraryCount .secondary {
+  padding: 8px 13px;
+  font-size: 0.875rem;
+  flex-shrink: 0;
+}
+.exerciseRows .plain {
+  overflow-wrap: anywhere;
+}
+.demoScene[hidden],
+.demoControls[hidden] {
+  display: none;
+}
+.demoScene canvas {
+  touch-action: pan-y;
+  cursor: grab;
+}
+.demoScene canvas:active {
+  cursor: grabbing;
+}
+.phaseLabel {
+  position: absolute;
+  left: 12px;
+  top: 14px;
+  pointer-events: none;
+  color: #475569;
+  background: #ffffffc7;
+  font-weight: 650;
+  border-radius: 20px;
+  padding: 5px 9px;
+  font-size: 0.72rem;
+}
+.muscleLegend {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.muscleLegend > div {
+  display: grid;
+  grid-template-columns: 119px 1fr;
+  gap: 7px;
+}
+.muscleLegend dd {
+  margin: 0;
+  color: var(--muted);
+}
+.muscleLegend dt {
+  font-weight: 650;
+}
+.muscleLegend i {
+  width: 10px;
+  height: 10px;
+  display: inline-block;
+  margin-right: 7px;
+  border-radius: 4px;
+}
+.muscleMap {
+  --map-line: #edf1f6;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 4%;
+  background: linear-gradient(180deg, #f6f7fa, #edf0f4);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 12px;
+}
+.dark .muscleMap {
+  --map-line: #303543;
+  background: #303543;
+}
+.muscleMap figure {
+  flex: 1;
+  margin: 0;
+  text-align: center;
+}
+.muscleMap svg {
+  display: block;
+  width: 100%;
+  height: clamp(195px, 36dvh, 310px);
+}
+.muscleMap figcaption {
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 550;
+  margin-top: 8px;
+}
+@media (max-width: 440px) {
+  .libraryFilters select {
+    font-size: 0.86rem;
+    padding-inline: 8px;
+  }
+  .libraryCount .secondary {
+    padding: 8px;
+    font-size: 0.83rem;
+  }
+  .muscleLegend > div {
+    grid-template-columns: 106px 1fr;
+    gap: 5px;
+    font-size: 0.8rem;
+  }
+  .dialogBody:has(> .demo) {
+    gap: 11px;
+  }
+  .tabs.demoTabs button,
+  .tabs.libraryPlace button {
+    font-size: 0.86rem;
+  }
+}
+
+.homeHeading {
+  scroll-margin-top: 94px;
+}
+.muscleLegend {
+  text-align: left;
+}
+.demoScene canvas {
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.tabs.demoTabs button,
+.tabs.libraryPlace button {
+  transition: none;
+}
+
+.planRow small {
+  text-wrap: balance;
+}

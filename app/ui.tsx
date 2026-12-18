@@ -158,7 +158,17 @@ export function WeekStrip({
     </div>
   )
 }
-export function PlanRow({ p, click, extra }: { p: Plan; click: () => void; extra?: ReactNode }) {
+export function PlanRow({
+  p,
+  click,
+  extra,
+  material,
+}: {
+  p: Plan
+  click: () => void
+  extra?: ReactNode
+  material?: string
+}) {
   const { data } = useApp()
   return (
     <button className="planRow row" onClick={click}>
@@ -168,6 +178,7 @@ export function PlanRow({ p, click, extra }: { p: Plan; click: () => void; extra
       <span className="grow">
         <b>{p.name}</b>
         <small>
+          {material && material + ' · '}
           {p.items.length} oefeningen · {duration(p, data)} min
         </small>
       </span>

@@ -1,3 +1,4 @@
+import { catalog, equipment } from '../lib/catalog.ts'
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
@@ -54,6 +55,12 @@ try {
   assert.equal(await btn(p, 'Halve snelheid').getAttribute('aria-pressed'), 'true')
   await shot(p, 'preview')
   await click(p, 'Andere kijkhoek')
+  await click(p, 'Spierkaart')
+  await p.getByRole('img', { name: 'Spieren achterzijde' }).waitFor()
+  assert.match(await p.locator('.muscleLegend').innerText(), /Borstspieren/)
+  await shot(p, 'muscles')
+  await click(p, '3D-voorbeeld')
+  assert.equal(await btn(p, 'Afspelen').count(), 1)
   await click(p, 'Afspelen')
   await click(p, 'Sluiten')
   assert.equal(await field.inputValue(), '40,0')
@@ -83,6 +90,9 @@ try {
   await click(p, /^Incline dumbbell press/)
   await field.waitFor()
   await click(p, 'Bekijk uitvoering van Incline dumbbell press')
+  await click(p, 'Spierkaart')
+  await p.getByRole('img', { name: 'Spieren voorzijde' }).waitFor()
+  await click(p, '3D-voorbeeld')
   await p.waitForFunction(() => Number(document.querySelector('.demo input').value) > 0)
   await click(p, 'Sluiten')
   await click(p, 'Wissel oefening')
@@ -145,7 +155,7 @@ try {
   await click(p, 'Training maken')
   await p.getByPlaceholder('Bijv. Borst & triceps').fill('Testtraining')
   await click(p, 'Oefening toevoegen')
-  assert.equal(await btn(p, /^Bekijk uitvoering van /).count(), 55)
+  assert.equal(await btn(p, /^Bekijk uitvoering van /).count(), catalog.length)
   await click(p, 'Bekijk uitvoering van Leg press')
   await p.locator('dialog canvas').waitFor()
   await p.locator('dialog[open]').last().getByRole('button', { name: 'Sluiten' }).click()
@@ -196,6 +206,48 @@ try {
     for (const name of ['Training', 'Progressie', 'Planning']) {
       await click(p, name)
       await fits(p)
+    }
+    if (w === 375 || w === 320) {
+      await click(p, 'Training')
+      await click(p, 'Thuis trainen')
+      await p.getByRole('heading', { name: 'Thuis trainen' }).waitFor()
+      if (w === 375) {
+        if (shots) await p.screenshot({ path: shots + '/home-plans.png' })
+        await click(p, /Thuis · Kettlebell full body/)
+        await click(p, 'Start training')
+        await p.getByLabel('Werkelijk gewicht').waitFor()
+        await click(p, 'Training minimaliseren')
+        await click(p, 'Training')
+      }
+      await click(p, 'Oefeningenbibliotheek')
+      await click(p, 'Thuis')
+      const options = p.getByLabel('Materiaal', { exact: true })
+      for (const gear of ['Lichaamsgewicht', 'Dumbbells', 'Kettlebell']) {
+        await options.selectOption(gear)
+        assert.equal(
+          await btn(p, /^Bekijk uitvoering van /).count(),
+          catalog.filter((x) => x.home && equipment(x) === gear).length,
+        )
+        await fits(p)
+      }
+      if (shots) await p.screenshot({ path: shots + '/filters-' + w + '.png' })
+      await p.getByLabel('Zoeken', { exact: true }).fill('hamstrings')
+      await click(p, 'Bekijk uitvoering van Kettlebell RDL')
+      await p.locator('.demo canvas').waitFor()
+      await p.getByLabel('Positie in de beweging').press('Home')
+      const box = await p.locator('.demo canvas').boundingBox()
+      await p.mouse.move(box.x + 22, box.y + 55)
+      await p.mouse.down()
+      await p.mouse.move(box.x + 110, box.y + 55, { steps: 5 })
+      await p.mouse.up()
+      if (shots) await p.screenshot({ path: shots + '/kettlebell-' + w + '.png' })
+      await click(p, 'Spierkaart')
+      assert.match(await p.locator('.muscleLegend').innerText(), /Hamstrings/)
+      await fits(p)
+      await click(p, 'Sluiten')
+      await p.getByLabel('Zoeken', { exact: true }).fill('')
+      await options.selectOption('')
+      await click(p, 'Alle oefeningen')
     }
     if (w === 320) {
       await click(p, 'Training')

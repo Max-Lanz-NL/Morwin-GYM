@@ -14,6 +14,7 @@ import {
   Settings2,
   Sparkles,
   Dumbbell,
+  House,
   CalendarDays,
 } from 'lucide-react'
 import {
@@ -35,12 +36,14 @@ import {
   ready,
   starter,
   starters,
+  homeStarter,
   uid,
   history,
   type Plan,
   type Data,
   type Week,
 } from '../lib/model'
+import { equipment } from '../lib/catalog'
 import { cloud } from '../lib/cloud'
 import { proposal, overhead, minutes, time, type Workspace } from '../lib/calendar'
 import { Dialog, PlanInfo, PlanRow, Start, Toggle, useApp, WeekNav, WeekStrip } from './ui'
@@ -197,6 +200,7 @@ function Preview({ p, close }: { p: Plan; close: () => void }) {
 }
 export function Training() {
   const { data, go, s, start, edit, notify, w } = useApp()
+  const homeSection = useRef<HTMLHeadingElement>(null)
   const [savedId, remember] = useState('')
   const [p, set] = useState<Plan>(),
     [preview, pick] = useState<Plan>()
@@ -217,6 +221,15 @@ export function Training() {
       >
         <Plus />
         Vrije training maken
+      </button>
+      <button
+        className="secondary"
+        onClick={() => {
+          homeSection.current?.focus({ preventScroll: true })
+          homeSection.current?.scrollIntoView({ block: 'start' })
+        }}
+      >
+        <House /> Thuis trainen
       </button>
       <button className="secondary" onClick={() => go('Oefeningen')}>
         <Dumbbell />
@@ -274,12 +287,31 @@ export function Training() {
             </div>
           </div>
         ))}
-      <h2>Kies een training</h2>
-      <div className="panel rows">
-        {starters.map(([name], n) => (
-          <PlanRow key={name} p={starter(n, s)} click={() => pick(starter(n, s))} />
-        ))}
-      </div>
+      {[false, true].map((home) => (
+        <div className="stack" key={String(home)}>
+          {home ? (
+            <h2 ref={homeSection} className="homeHeading" tabIndex={-1}>
+              Thuis trainen
+            </h2>
+          ) : (
+            <h2>Kies een training</h2>
+          )}
+          <div className="panel rows">
+            {starters.map((ids, n) => {
+              if (homeStarter(ids) !== home) return null
+              const plan = starter(n, s)
+              return (
+                <PlanRow
+                  key={ids[0]}
+                  p={plan}
+                  material={home ? equipment(plan.items[0]) : undefined}
+                  click={() => pick(plan)}
+                />
+              )
+            })}
+          </div>
+        </div>
+      ))}
       {preview && <Preview p={preview} close={() => pick(undefined)} />}
       {p && (
         <Dialog title="Vrije training" close={() => set(undefined)}>
